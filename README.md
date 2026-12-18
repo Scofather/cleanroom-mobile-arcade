@@ -11,13 +11,13 @@ Clean-room original mobile arcade games featuring deterministic simulation engin
 
 ## Direct Android APK Downloads
 
-Download the latest signed Android APKs from the [GitHub Release v1.1.0](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.1.0) page or directly below:
+Download the latest signed Android APKs from the [GitHub Release v1.2.0](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.2.0) page or directly below:
 
-- **Apex Shift (`ApexShift-v1.1.0-release.apk`)** — `67,233` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.1.0/apks/ApexShift-v1.1.0-release.apk`
+- **Apex Shift (`ApexShift-v1.2.0-release.apk`)** — `67,233` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.2.0/apks/ApexShift-v1.2.0-release.apk`
   - SHA-256: `f116ed06e06ce5330c2593dcb760d794ef3b84787bd8f4b3f0484568d63f5a5b`
-- **Abyssal Rift (`AbyssalRift-v1.1.0-release.apk`)** — `71,329` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.1.0/apks/AbyssalRift-v1.1.0-release.apk`
+- **Abyssal Rift (`AbyssalRift-v1.2.0-release.apk`)** — `71,329` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.2.0/apks/AbyssalRift-v1.2.0-release.apk`
   - SHA-256: `b127f54a80c69f0e1ca480725848ee68de374367afb7f8a42eb012e68fdafbaa`
 
 ## Installing on Android

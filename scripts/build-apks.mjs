@@ -50,7 +50,7 @@ function ensureKeystore() {
     '-alias', 'cleanroom',
     '-keyalg', 'RSA',
     '-keysize', '2048',
-    '-validity', '1.1.0',
+    '-validity', '1.2.0',
     '-storepass', 'cleanroom2026',
     '-keypass', 'cleanroom2026',
     '-dname', 'CN=Cleanroom Arcade, OU=Mobile, O=Cleanroom Arcade, L=San Francisco, ST=CA, C=US'
@@ -104,8 +104,8 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
     '--java', genDir,
     '--min-sdk-version', '26',
     '--target-sdk-version', '35',
-    '--version-code', '101',
-    '--version-name', '1.1.0',
+    '--version-code', '102',
+    '--version-name', '1.2.0',
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -180,12 +180,12 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
 ensureKeystore();
 const out1 = buildApk({
   appKey: 'apexshift',
-  apkFileName: 'ApexShift-v1.1.0-release.apk',
+  apkFileName: 'ApexShift-v1.2.0-release.apk',
   homeCopyName: 'ApexShift.apk'
 });
 const out2 = buildApk({
   appKey: 'abyssalrift',
-  apkFileName: 'AbyssalRift-v1.1.0-release.apk',
+  apkFileName: 'AbyssalRift-v1.2.0-release.apk',
   homeCopyName: 'AbyssalRift.apk'
 });
 

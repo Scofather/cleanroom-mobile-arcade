@@ -141,7 +141,58 @@ const PAINT_SWATCHES = ['#d97706', '#dc2626', '#15803d', '#0284c7', '#e2e8f0', '
 const RIM_SWATCHES = ['#f8fafc', '#cbd5e1', '#d97706', '#1e293b'];
 const CALIPER_SWATCHES = ['#ef4444', '#f59e0b', '#06b6d4', '#10b981'];
 
+const carImg = typeof Image !== 'undefined' ? new Image() : null;
+if (carImg) carImg.src = 'img/car.png';
+const tintCache = new Map();
+function tintedCar(paint) {
+  const key = String(paint);
+  if (tintCache.has(key)) return tintCache.get(key);
+  const c = document.createElement('canvas');
+  c.width = carImg.naturalWidth; c.height = carImg.naturalHeight;
+  const g = c.getContext('2d');
+  g.drawImage(carImg, 0, 0);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = paint;
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(carImg, 0, 0);
+  g.globalCompositeOperation = 'screen';
+  g.globalAlpha = 0.18;
+  g.drawImage(carImg, 0, 0);
+  tintCache.set(key, c);
+  return c;
+}
+
 function drawCarGraphic(ctx, x, y, scale, spec, paint, rim, caliper, options = {}) {
+  if (carImg && carImg.complete && carImg.naturalWidth && typeof paint === 'string') {
+    const { pitchRad = 0, yaw = 0, n2o = false, backfire = false, showShadow = true } = options;
+    const cw = 262, ch = cw * carImg.naturalHeight / carImg.naturalWidth;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(pitchRad);
+    ctx.scale(scale * (1 - Math.abs(yaw) * 0.14), scale);
+    if (showShadow) {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.beginPath(); ctx.ellipse(0, 31, 140, 12, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    const t = performance.now();
+    if (n2o || backfire) {
+      const len = (n2o ? 70 : 38) + Math.sin(t * 0.05) * 10;
+      const fg = ctx.createLinearGradient(-128, 0, -128 - len, 0);
+      fg.addColorStop(0, '#ffffff');
+      fg.addColorStop(0.3, n2o ? '#38bdf8' : '#fbbf24');
+      fg.addColorStop(1, 'rgba(14,165,233,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.moveTo(-124, 6); ctx.lineTo(-128 - len, 14); ctx.lineTo(-124, 22); ctx.closePath(); ctx.fill();
+    }
+    ctx.drawImage(tintedCar(paint), -cw / 2, 30 - ch * 0.93, cw, ch);
+    ctx.restore();
+    return;
+  }
+  return drawCarVector(ctx, x, y, scale, spec, paint, rim, caliper, options);
+}
+
+function drawCarVector(ctx, x, y, scale, spec, paint, rim, caliper, options = {}) {
   const { wheelAngle = 0, pitchRad = 0, yaw = 0, n2o = false, backfire = false, showShadow = true } = options;
   ctx.save();
   ctx.translate(x, y);
@@ -321,6 +372,17 @@ function renderShowroom() {
   ctx.fillRect(w * 0.24, 28, w * 0.52, 4);
 
   const floorY = h * 0.74;
+  if (backdropImg && backdropImg.complete && backdropImg.naturalWidth) {
+    const bh = h * 0.95, bw = bh * backdropImg.naturalWidth / backdropImg.naturalHeight;
+    ctx.globalAlpha = 0.75;
+    ctx.drawImage(backdropImg, (w - bw) / 2 + Math.sin(camYaw) * 14, 0, bw, bh);
+    ctx.globalAlpha = 1;
+    const sg = ctx.createLinearGradient(0, h * 0.4, 0, h);
+    sg.addColorStop(0, 'rgba(8,10,16,0)');
+    sg.addColorStop(0.75, 'rgba(8,10,16,0.82)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, w, h);
+  }
   const flGrad = ctx.createRadialGradient(w / 2, floorY, 20, w / 2, floorY, w * 0.45);
   flGrad.addColorStop(0, 'rgba(245,158,11,0.18)');
   flGrad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -596,6 +658,17 @@ function renderStripCanvas() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  if (phase === 'racing' && player.speedMps > 20) {
+    const sp = Math.min(1, (player.speedMps - 20) / 60), tt = performance.now() / 16;
+    ctx.strokeStyle = `rgba(226,240,255,${(0.10 + sp * 0.28).toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 16; i++) {
+      const ly = roadTop + 6 + ((i * 37) % Math.max(10, h - roadTop - 8));
+      const lx = w - ((tt * (6 + (i % 5) * 3) * (0.5 + sp) + i * 91) % (w + 120));
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 30 + sp * 70, ly); ctx.stroke();
+    }
   }
 
   const playerPitch = player.shiftTimer > 0 ? 0.018 : (player.throttle > 0.2 && player.speedMps < 25 ? -0.028 : -0.01);

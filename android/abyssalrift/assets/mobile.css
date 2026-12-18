@@ -482,3 +482,6 @@ button:active { transform: scale(0.96); }
 }
 h1, h2, h3 { text-shadow: 0 2px 8px rgba(0,0,0,0.7); }
 canvas { border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.7), 0 0 0 1px rgba(251,146,60,0.35), 0 0 26px rgba(220,60,20,0.25); }
+.splash-emblem { width: 120px; height: 160px; border-radius: 0; background: url('img/warrior.png') center / contain no-repeat; color: transparent; font-size: 0; box-shadow: none; border: 0; filter: drop-shadow(0 0 14px rgba(249,115,22,0.7)); }
+.boot-splash { background: radial-gradient(ellipse at center, rgba(120,20,10,0.4), rgba(5,4,6,0.96)), url('img/floor.jpg') center / 380px repeat #07050a; }
+.splash-title { text-shadow: 0 0 18px rgba(249,115,22,0.8); letter-spacing: .18em; }

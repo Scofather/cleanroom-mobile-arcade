@@ -121,6 +121,26 @@ const slashVfx = [];
 const floorImg = typeof Image !== 'undefined' ? new Image() : null;
 if (floorImg) floorImg.src = 'img/floor.jpg';
 
+const SPRITES = {};
+if (typeof Image !== 'undefined') {
+  for (const n of ['warrior', 'mage', 'necro', 'imp', 'boss']) { const im = new Image(); im.src = `img/${n}.png`; SPRITES[n] = im; }
+}
+const CLASS_SPRITE = { vanguard: 'warrior', arcanist: 'mage', gravewarden: 'necro' };
+function sprite(name) { const im = SPRITES[name]; return im && im.complete && im.naturalWidth ? im : null; }
+function drawSprite(ctx, im, cx, baseY, height, tint, flip) {
+  const w = height * im.naturalWidth / im.naturalHeight;
+  ctx.save();
+  ctx.translate(cx, baseY);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(im, -w / 2, -height * 0.96, w, height);
+  if (tint) {
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = tint;
+    ctx.fillRect(-w / 2, -height, w, height);
+  }
+  ctx.restore();
+}
+
 function renderDungeon() {
   const canvas = document.getElementById('arpg-canvas');
   if (!canvas) return;
@@ -162,7 +182,7 @@ function renderDungeon() {
       ctx.closePath();
       ctx.fillStyle = floorPat || (Math.abs(gx + gy) % 2 === 0 ? '#151b26' : '#111620');
       ctx.fill();
-      if (floorPat) { ctx.fillStyle = Math.abs(gx + gy) % 2 === 0 ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.38)'; ctx.fill(); }
+      if (floorPat) { ctx.fillStyle = Math.abs(gx + gy) % 2 === 0 ? 'rgba(0,0,0,0.42)' : 'rgba(0,0,0,0.58)'; ctx.fill(); }
       ctx.strokeStyle = 'rgba(148,163,184,0.08)';
       ctx.lineWidth = 1;
       ctx.stroke();
@@ -273,22 +293,31 @@ function renderDungeon() {
       const r = isBoss ? 22 : isElite ? 16 : 12;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy, r + 4, (r + 4) * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      const mim = sprite(isBoss ? 'boss' : 'imp');
+      if (mim) {
+        const bob = Math.sin(performance.now() / 180 + m.x * 3) * 1.5;
+        const hgt = isBoss ? 128 : isElite ? 80 : 62;
+        if (isElite) { ctx.save(); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 14; drawSprite(ctx, mim, pt.sx, pt.sy + bob, hgt, m.chillTimer > 0 ? 'rgba(56,189,248,0.45)' : null, game.player.x > m.x); ctx.restore(); }
+        else drawSprite(ctx, mim, pt.sx, pt.sy + bob, hgt, m.chillTimer > 0 ? 'rgba(56,189,248,0.45)' : (m.burnTimer > 0 ? 'rgba(255,120,20,0.35)' : null), game.player.x > m.x);
+      } else {
       ctx.fillStyle = isBoss ? '#b91c1c' : isElite ? '#d97706' : (m.chillTimer > 0 ? '#38bdf8' : '#64748b');
       ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy - r, r, r * 1.25, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = isBoss ? '#fca5a5' : isElite ? '#fde68a' : '#cbd5e1';
       ctx.lineWidth = isBoss || isElite ? 2.4 : 1.2;
       ctx.stroke();
+      }
 
       const bw = isBoss ? 68 : 34, pct = clamp(m.hp / m.maxHp, 0, 1);
+      const hy = mim ? pt.sy - (isBoss ? 112 : isElite ? 72 : 58) + r * 2.5 : pt.sy;
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(pt.sx - bw / 2, pt.sy - r * 2.5 - 8, bw, 5);
+      ctx.fillRect(pt.sx - bw / 2, hy - r * 2.5 - 8, bw, 5);
       ctx.fillStyle = isBoss || isElite ? '#f59e0b' : '#ef4444';
-      ctx.fillRect(pt.sx - bw / 2, pt.sy - r * 2.5 - 8, bw * pct, 5);
+      ctx.fillRect(pt.sx - bw / 2, hy - r * 2.5 - 8, bw * pct, 5);
       if (isElite && m.affix) {
         ctx.fillStyle = '#fde68a';
         ctx.font = '700 12px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(m.affix.toUpperCase(), pt.sx, pt.sy - r * 2.5 - 12);
+        ctx.fillText(m.affix.toUpperCase(), pt.sx, hy - r * 2.5 - 12);
       }
     }});
   }
@@ -302,9 +331,16 @@ function renderDungeon() {
     }
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy, 17, 9, 0, 0, Math.PI * 2); ctx.fill();
+    const pim = sprite(CLASS_SPRITE[game.player.classId] || 'warrior');
+    if (pim) {
+      ctx.save(); ctx.shadowColor = classColorMap[game.player.classId] || '#ef4444'; ctx.shadowBlur = 12;
+      drawSprite(ctx, pim, pt.sx, pt.sy + Math.sin(performance.now() / 220) * 1.2, 92, null, game.player.aimX < 0);
+      ctx.restore();
+    } else {
     ctx.fillStyle = classColorMap[game.player.classId] || '#ef4444';
     ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy - 18, 14, 20, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.stroke();
+    }
 
     const aimPt = isoProject(game.player.x + game.player.aimX * 1.1, game.player.y + game.player.aimY * 1.1, camX, camY, w, h);
     ctx.fillStyle = '#fef08a';
@@ -313,6 +349,19 @@ function renderDungeon() {
 
   drawables.sort((a, b) => a.depth - b.depth);
   drawables.forEach((d) => d.draw());
+
+  const et = performance.now() / 1000;
+  for (let i = 0; i < 26; i++) {
+    const ex = ((i * 97 + et * (14 + (i % 4) * 6)) % (w + 20)) - 10;
+    const ey = h - (((i * 53) + et * (22 + (i % 5) * 8)) % (h + 20)) + 10;
+    ctx.fillStyle = `rgba(255,${120 + (i % 4) * 25},40,${(0.25 + (i % 3) * 0.15).toFixed(2)})`;
+    ctx.fillRect(ex + Math.sin(et * 2 + i) * 6, ey, 2, 2);
+  }
+  const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.62)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, w, h);
 
   for (const s of slashVfx) {
     const pt = isoProject(s.x + s.ax * 1.2, s.y + s.ay * 1.2, camX, camY, w, h);

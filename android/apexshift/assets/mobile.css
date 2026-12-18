@@ -428,3 +428,6 @@ button:active { transform: scale(0.96); }
 }
 h1, h2, h3 { text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
 canvas { border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.6), 0 0 0 1px rgba(56,189,248,0.25); }
+.splash-emblem { width: 220px; height: 70px; border-radius: 0; background: url('img/car.png') center / contain no-repeat; color: transparent; font-size: 0; box-shadow: none; border: 0; filter: drop-shadow(0 8px 14px rgba(0,0,0,0.7)); }
+.boot-splash { background: linear-gradient(180deg, rgba(5,8,14,0.6), rgba(5,8,14,0.92)), url('img/backdrop.jpg') center / cover no-repeat #05080e; }
+.splash-title { text-shadow: 0 0 18px rgba(251,191,36,0.7); letter-spacing: .18em; }
