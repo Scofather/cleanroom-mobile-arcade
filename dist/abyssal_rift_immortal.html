@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Abyssal Rift: Immortal — Clean-Room Isometric ARPG</title>
+  <meta name="description" content="Clean-room isometric action RPG featuring 3 hero classes, Firestorm skill synergies, Elder Rift Guardian bosses, Legendary drops, socketed gems, and Blacksmith crafting." />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    button { touch-action: manipulation; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased selection:bg-[var(--primary)] selection:text-[var(--primary-foreground)]">
+  <div id="app" class="max-w-6xl mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4 space-y-2.5">
+    <!-- Top HUD Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5 sm:p-3 flex flex-col gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-[#d97706] text-white flex items-center justify-center font-bold text-sm tracking-wider shrink-0">
+            AR
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Abyssal Rift: Immortal</h1>
+            <p id="hud-hero-sub" class="text-xs text-[var(--muted-foreground)] truncate">Lv.1 Vanguard · Combat Rating 228</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <div class="px-2 py-1 rounded-lg bg-[var(--secondary)] font-semibold tabular-nums">
+            CR <span id="hud-cr" class="text-[var(--warning)]">228</span>
+          </div>
+          <div class="px-2 py-1 rounded-lg bg-[var(--secondary)] font-semibold tabular-nums">
+            Rift <span id="hud-tier" class="text-[#0ea5e9]">Tier 1</span>
+          </div>
+          <div class="px-2 py-1 rounded-lg bg-[var(--secondary)] tabular-nums">
+            Gold <span id="hud-gold" class="text-[var(--warning)] font-semibold">250</span>
+          </div>
+          <div class="px-2 py-1 rounded-lg bg-[var(--secondary)] tabular-nums">
+            Scrap <span id="hud-scrap" class="font-semibold">20</span>
+          </div>
+          <button id="btn-drawer" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">
+            Gear &amp; Forge (<span id="hud-bag-cnt">0</span>)
+          </button>
+          <button id="btn-audio" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-medium">
+            Audio: OFF
+          </button>
+        </div>
+      </div>
+
+      <!-- Class Selector + Rift Progress Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--card-border)]">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button data-cls="vanguard" class="cls-btn px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap">Vanguard</button>
+          <button data-cls="arcanist" class="cls-btn px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap">Arcanist</button>
+          <button data-cls="gravewarden" class="cls-btn px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap">Gravewarden</button>
+        </div>
+
+        <div class="flex-1 min-w-[180px] max-w-md space-y-0.5">
+          <div class="flex justify-between text-xs tabular-nums">
+            <span id="hud-rift-label" class="font-semibold">Elder Rift Progress</span>
+            <span id="hud-rift-pct" class="font-mono">0%</span>
+          </div>
+          <div class="h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden border border-[var(--card-border)]">
+            <div id="hud-rift-bar" class="h-full bg-[#f59e0b] transition-all duration-150" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Isometric Dungeon Arena + Controls Overlay -->
+    <main class="relative bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden select-none">
+      <!-- Boss Health Banner -->
+      <div id="boss-banner" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-72 sm:w-96 bg-[var(--card)]/95 border border-[var(--border)] rounded-lg px-3 py-1.5">
+        <div class="flex justify-between text-xs font-bold text-[#ef4444]">
+          <span id="boss-name">Malakor, Sovereign of Cinders</span>
+          <span id="boss-hp-txt" class="font-mono tabular-nums">780 / 780</span>
+        </div>
+        <div class="h-2 rounded-full bg-[var(--secondary)] overflow-hidden mt-1">
+          <div id="boss-hp-bar" class="h-full bg-[#ef4444]" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Player HP + XP Strip -->
+      <div class="absolute top-2.5 left-2.5 z-20 w-44 sm:w-56 bg-[var(--card)]/90 border border-[var(--border)] rounded-lg p-2 space-y-1 text-xs">
+        <div class="flex justify-between font-semibold tabular-nums">
+          <span>HP</span>
+          <span id="hud-hp-txt" class="font-mono">640 / 640</span>
+        </div>
+        <div class="h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+          <div id="hud-hp-bar" class="h-full bg-[#10b981] transition-all duration-75" style="width:100%"></div>
+        </div>
+        <div class="flex justify-between text-[var(--muted-foreground)] tabular-nums">
+          <span id="hud-lvl-txt">Lv.1</span>
+          <span id="hud-ult-txt" class="font-semibold text-[#f59e0b]">Ult 0%</span>
+        </div>
+      </div>
+
+      <!-- Active Essences / Tip Badge -->
+      <div id="hud-synergy-hint" class="hidden sm:block absolute top-2.5 right-2.5 z-20 max-w-xs bg-[var(--card)]/90 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--muted-foreground)]">
+        WASD Move · Click/J Attack · 1-4 Skills · Space Ult · E Loot
+      </div>
+
+      <!-- Isometric Canvas -->
+      <canvas id="arpg-canvas" class="w-full h-[460px] sm:h-[560px] block cursor-crosshair"></canvas>
+
+      <!-- One-Tap +CR Upgrade Toast -->
+      <div id="upgrade-toast" class="hidden absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-lg text-xs">
+        <span id="toast-text" class="font-bold text-[#f59e0b]">+CR Upgrade Found!</span>
+        <button id="btn-toast-equip" type="button" class="px-2.5 py-1 rounded-md bg-[#10b981] text-white font-bold hover:opacity-90">Equip</button>
+        <button id="btn-toast-dismiss" type="button" class="px-1.5 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+      </div>
+
+      <!-- Left Virtual Thumbstick (Touch + Mouse drag) -->
+      <div id="vstick-zone" class="absolute bottom-4 left-4 z-20 w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[var(--card)]/60 border border-[var(--border)] flex items-center justify-center touch-none">
+        <div id="vstick-knob" class="w-10 h-10 rounded-full bg-[var(--foreground)]/70 pointer-events-none"></div>
+      </div>
+
+      <!-- Nearby Loot Pickup Button -->
+      <button id="btn-pickup" type="button" class="hidden absolute bottom-32 left-4 z-20 px-3 py-1.5 rounded-lg bg-[#f59e0b] text-white text-xs font-bold shadow">
+        Loot Nearby [E]
+      </button>
+
+      <!-- Bottom-Right Diablo-Style Radial Action Wheel -->
+      <div class="absolute bottom-3 right-3 z-20 flex items-end gap-2">
+        <div class="flex flex-col items-end gap-1.5">
+          <div class="flex items-center gap-1.5">
+            <button id="btn-potion" type="button" class="px-2.5 py-2 rounded-full bg-[var(--card)]/90 border border-[var(--border)] text-xs font-bold hover:bg-[var(--secondary)]">
+              Flask (<span id="lbl-potions">3</span>) [H]
+            </button>
+            <button id="btn-ult" type="button" class="px-3 py-2 rounded-full bg-[var(--secondary)] border border-[var(--border)] text-xs font-bold transition">
+              ULT [Space]
+            </button>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button data-skill="0" class="skill-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--card)]/95 border border-[var(--border)] flex flex-col items-center justify-center text-xs font-semibold relative overflow-hidden"></button>
+            <button data-skill="1" class="skill-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--card)]/95 border border-[var(--border)] flex flex-col items-center justify-center text-xs font-semibold relative overflow-hidden"></button>
+            <button data-skill="2" class="skill-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--card)]/95 border border-[var(--border)] flex flex-col items-center justify-center text-xs font-semibold relative overflow-hidden"></button>
+            <button data-skill="3" class="skill-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--card)]/95 border border-[var(--border)] flex flex-col items-center justify-center text-xs font-semibold relative overflow-hidden"></button>
+          </div>
+        </div>
+
+        <button id="btn-primary" type="button" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#dc2626] text-white font-bold text-xs shadow-lg active:scale-95 transition flex flex-col items-center justify-center border-2 border-[#fca5a5]/40">
+          <span id="lbl-primary-name" class="leading-tight px-1 text-center">Attack</span>
+          <span class="text-xs opacity-80">[J]</span>
+        </button>
+      </div>
+
+      <!-- Revive Overlay on Defeat -->
+      <div id="gameover-overlay" class="hidden absolute inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 max-w-sm w-full text-center space-y-3">
+          <h2 class="text-lg font-bold text-[#ef4444]">Fallen in the Rift</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Revive at the Sanctum Checkpoint with all gear, XP, and Rift progress intact.</p>
+          <button id="btn-revive" type="button" class="w-full py-2.5 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold hover:opacity-90">
+            Revive at Checkpoint
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Character, Gems & Blacksmith Drawer Modal -->
+    <div id="gear-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3">
+      <div class="w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2.5">
+          <div>
+            <h2 class="text-base font-bold">Hero Arsenal, Gems &amp; Blacksmith</h2>
+            <p id="modal-stats-sub" class="text-xs text-[var(--muted-foreground)]">Combat Rating · Essences · Upgrade Ranks</p>
+          </div>
+          <button id="btn-close-drawer" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--secondary)] text-xs font-bold">Resume Rift</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Equipped Slots + Blacksmith Upgrade -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">6 Equipped Slots (Blacksmith Rank +12 CR)</span>
+              <span id="modal-scrap-lbl" class="font-semibold text-[var(--warning)]">Scrap: 20</span>
+            </div>
+            <div id="equipped-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          </div>
+
+          <!-- Socketed Gems + Bag Salvage -->
+          <div class="space-y-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold">3 Socketed Legendary Gems</span>
+                <span id="modal-frags-lbl" class="font-semibold text-[#0ea5e9]">Fragments: 6</span>
+              </div>
+              <div id="gems-grid" class="space-y-2"></div>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-[var(--card-border)]">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold">Inventory Bag (<span id="modal-bag-count">0</span>)</span>
+                <button id="btn-salvage-all" type="button" class="px-2.5 py-1 rounded-md bg-[#f59e0b] text-white font-bold text-xs hover:opacity-90">
+                  Salvage All Bag
+                </button>
+              </div>
+              <div id="bag-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // ===== Clean-Room Isometric ARPG Simulation Engine =====
+    const GEAR_SLOTS = ['weapon', 'armor', 'helm', 'shoulders', 'amulet', 'ring'];
+    const ARENA_HALF_SIZE = 12;
+    const CR_PER_SLOT_RANK = 12;
+
+    const RARITY_STYLES = {
+      common: { label: 'Common', color: '#94a3b8' },
+      magic: { label: 'Magic', color: '#0ea5e9' },
+      rare: { label: 'Rare', color: '#eab308' },
+      legendary: { label: 'Legendary', color: '#f59e0b' }
+    };
+
+    const ARPG_CLASSES = {
+      vanguard: {
+        id: 'vanguard', name: 'Vanguard', role: 'Iron Bruiser', baseHp: 640, moveSpeed: 5.4, accent: '#ef4444',
+        primarySkill: { id: 'cleave', name: 'Iron Cleave', kind: 'melee', range: 2.6, arcCos: -0.25, baseDmg: 38, ultGain: 14 },
+        skills: [
+          { id: 'whirlwind', name: 'Whirlwind', short: 'Spin', kind: 'spin', cooldown: 4.5, duration: 2.4, radius: 2.6, baseDmg: 32 },
+          { id: 'judgment', name: 'Judgment Slam', short: 'Slam', kind: 'aoe', cooldown: 5.5, range: 3.5, radius: 2.9, baseDmg: 80 },
+          { id: 'charge', name: 'Aegis Charge', short: 'Charge', kind: 'dash', cooldown: 4.5, dashDist: 4.4, radius: 1.8, baseDmg: 54 },
+          { id: 'chains', name: 'Iron Chains', short: 'Chains', kind: 'pull', cooldown: 6.5, range: 5.8, radius: 2.2, baseDmg: 46 }
+        ],
+        ultimate: { id: 'avatar_iron', name: 'Avatar of Iron', duration: 8.0 }
+      },
+      arcanist: {
+        id: 'arcanist', name: 'Arcanist', role: 'Storm Weaver', baseHp: 470, moveSpeed: 5.7, accent: '#0ea5e9',
+        primarySkill: { id: 'chain_spark', name: 'Chain Spark', kind: 'ranged_chain', range: 7.2, baseDmg: 34, ultGain: 14 },
+        skills: [
+          { id: 'meteor', name: 'Molten Meteor', short: 'Meteor', kind: 'meteor', cooldown: 5.0, range: 6.8, radius: 2.7, baseDmg: 84, burnDuration: 4.5 },
+          { id: 'frost_nova', name: 'Frost Nova', short: 'Frost', kind: 'frost', cooldown: 6.0, radius: 3.3, baseDmg: 50, chillDuration: 3.2 },
+          { id: 'blink', name: 'Storm Blink', short: 'Blink', kind: 'dash', cooldown: 4.2, dashDist: 4.8, radius: 2.0, baseDmg: 44 },
+          { id: 'cyclone', name: 'Cyclone Wind', short: 'Cyclone', kind: 'cyclone', cooldown: 4.8, range: 6.5, radius: 3.0, baseDmg: 42 }
+        ],
+        ultimate: { id: 'solar_archon', name: 'Solar Archon', duration: 8.0 }
+      },
+      gravewarden: {
+        id: 'gravewarden', name: 'Gravewarden', role: 'Bone Tactician', baseHp: 520, moveSpeed: 5.5, accent: '#10b981',
+        primarySkill: { id: 'bone_piercer', name: 'Bone Piercer', kind: 'ranged_pierce', range: 7.4, baseDmg: 35, ultGain: 14 },
+        skills: [
+          { id: 'guardians', name: 'Command Guardians', short: 'Guards', kind: 'summon', cooldown: 5.8, count: 2, duration: 14.0, baseDmg: 24 },
+          { id: 'blight', name: 'Blight Detonation', short: 'Blight', kind: 'meteor', cooldown: 5.2, range: 6.2, radius: 3.0, baseDmg: 76, burnDuration: 4.2 },
+          { id: 'wraith', name: 'Wraith Phase', short: 'Wraith', kind: 'dash', cooldown: 4.6, dashDist: 4.6, radius: 1.9, baseDmg: 46 },
+          { id: 'prison', name: 'Spine Prison', short: 'Prison', kind: 'frost', cooldown: 6.2, radius: 2.9, baseDmg: 48, chillDuration: 3.0 }
+        ],
+        ultimate: { id: 'reaper_volley', name: 'Reaper Volley', duration: 8.0 }
+      }
+    };
+
+    const LEGENDARY_ESSENCES = {
+      vanguard: [
+        { id: 'tempest_blades', name: 'Tempest Blades', skillId: 'whirlwind', desc: '+35% Whirlwind Radius & +25% Spin Damage' },
+        { id: 'earthshaker', name: 'Earthshaker Crest', skillId: 'judgment', desc: 'Judgment Slam leaves burning embers' },
+        { id: 'unbroken_vow', name: 'Unbroken Vow', skillId: 'all', desc: '+18% Total Skill Damage' }
+      ],
+      arcanist: [
+        { id: 'meteor_shower', name: 'Skyfall Mantle', skillId: 'meteor', desc: 'Molten Meteor radius +25% & +25% Impact' },
+        { id: 'gale_conduit', name: 'Gale Conduit', skillId: 'cyclone', desc: 'Cyclone Wind pulls foes & boosts Firestorm' },
+        { id: 'sunfire_core', name: 'Sunfire Core', skillId: 'all', desc: '+18% Total Skill Damage' }
+      ],
+      gravewarden: [
+        { id: 'risen_legion', name: 'Risen Legion', skillId: 'guardians', desc: '+1 Extra Guardian Summoned' },
+        { id: 'plague_alembic', name: 'Plague Alembic', skillId: 'blight', desc: 'Blight Detonation burns 30% harder' },
+        { id: 'ossuary_heart', name: 'Ossuary Heart', skillId: 'all', desc: '+18% Total Skill Damage' }
+      ]
+    };
+
+    const SLOT_LABELS = {
+      weapon: ['Broadblade', 'Spellstaff', 'Bone Scythe', 'Reaver'],
+      armor: ['Brigandine', 'Astral Coat', 'Marrow Plate', 'Bulwark'],
+      helm: ['Basinet', 'Crown', 'Skullcrest', 'Visor'],
+      shoulders: ['Pauldrons', 'Mantle', 'Spaulders', 'Epaulets'],
+      amulet: ['Talisman', 'Focus', 'Reliquary', 'Medallion'],
+      ring: ['Signet', 'Loop', 'Band', 'Seal']
+    };
+    const RARITY_PREFIXES = { common: 'Weathered', magic: 'Tempered', rare: 'Gilded', legendary: 'Emberforged' };
+
+    function createRng(seed) {
+      let s = (seed >>> 0) || 1;
+      return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    function dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); }
+    function nextId(state, p) { state._seq += 1; return `${p}-${state._seq}`; }
+
+    function createStarterItem(state, slot, classId) {
+      return {
+        id: nextId(state, 'item'),
+        name: `Initiate ${SLOT_LABELS[slot][0]}`,
+        slot, rarity: 'common', combatRating: slot === 'weapon' ? 32 : 18,
+        bonusHp: slot === 'armor' || slot === 'helm' ? 40 : 18,
+        essence: null, classId
+      };
+    }
+
+    function recalculatePlayerStats(state) {
+      const cls = ARPG_CLASSES[state.player.classId];
+      let cr = 40 + (state.player.level - 1) * 18;
+      let bonusHp = (state.player.level - 1) * 48;
+      const essences = [];
+      for (const slot of GEAR_SLOTS) {
+        const item = state.player.gear[slot];
+        if (item) {
+          cr += item.combatRating;
+          bonusHp += item.bonusHp || 0;
+          if (item.essence) essences.push(item.essence);
+        }
+        cr += (state.player.slotRanks[slot] || 0) * CR_PER_SLOT_RANK;
+      }
+      for (const gem of state.player.gems) cr += gem.rank * gem.crPerRank;
+      const prevMax = state.player.maxHp || cls.baseHp;
+      const newMax = cls.baseHp + bonusHp;
+      state.player.maxHp = newMax;
+      if (state.player.hp > newMax) state.player.hp = newMax;
+      else if (newMax > prevMax) state.player.hp = Math.min(newMax, state.player.hp + (newMax - prevMax));
+      state.player.combatRating = cr;
+      state.player.activeEssences = essences;
+      return state;
+    }
+
+    function addCallout(state, text, kind, x, y) {
+      state.callouts.push({ id: nextId(state, 'txt'), text, kind, x, y, ttl: 1.15 });
+      if (state.callouts.length > 40) state.callouts.shift();
+    }
+
+    function rollItemDrop(state, x, y, forceRarity = null) {
+      const r = state._rng();
+      const rarity = forceRarity || (r > 0.88 ? 'legendary' : r > 0.6 ? 'rare' : r > 0.28 ? 'magic' : 'common');
+      const slot = GEAR_SLOTS[Math.floor(state._rng() * GEAR_SLOTS.length)];
+      const rarityMult = { common: 1, magic: 1.35, rare: 1.75, legendary: 2.35 }[rarity];
+      const tierBase = (slot === 'weapon' ? 30 : 18) + (state.riftTier - 1) * 14 + state.player.level * 5;
+      const combatRating = Math.round(tierBase * rarityMult * (0.94 + state._rng() * 0.14));
+      const bonusHp = Math.round((slot === 'armor' || slot === 'helm' ? 45 : 22) * rarityMult);
+      const noun = SLOT_LABELS[slot][Math.floor(state._rng() * SLOT_LABELS[slot].length)];
+      let essence = null;
+      if (rarity === 'legendary') {
+        const pool = LEGENDARY_ESSENCES[state.player.classId];
+        essence = pool[Math.floor(state._rng() * pool.length)];
+      }
+      return {
+        id: nextId(state, 'drop'), kind: 'item', x, y,
+        item: { id: nextId(state, 'item'), name: `${RARITY_PREFIXES[rarity]} ${noun}`, slot, rarity, combatRating, bonusHp, essence, classId: state.player.classId }
+      };
+    }
+
+    function spawnMonsterPack(state, count = 4, forceElite = false) {
+      const tierScale = 1 + (state.riftTier - 1) * 0.35;
+      const names = ['Ash Cultist', 'Cinder Stalker', 'Rift Hound', 'Obsidian Zealot', 'Ember Reaver'];
+      const affixes = ['molten', 'shielding', 'mortar', 'vampiric'];
+      const angle = state._rng() * Math.PI * 2;
+      const packDist = 5.5 + state._rng() * 4.5;
+      const cx = clamp(Math.cos(angle) * packDist, -ARENA_HALF_SIZE + 2, ARENA_HALF_SIZE - 2);
+      const cy = clamp(Math.sin(angle) * packDist, -ARENA_HALF_SIZE + 2, ARENA_HALF_SIZE - 2);
+      for (let i = 0; i < count; i++) {
+        const isElite = forceElite && i === 0;
+        const baseHp = Math.round((isElite ? 220 : 88) * tierScale);
+        const affix = isElite ? affixes[Math.floor(state._rng() * affixes.length)] : null;
+        state.monsters.push({
+          id: nextId(state, 'mob'),
+          name: isElite ? `Elite ${names[Math.floor(state._rng() * names.length)]}` : names[Math.floor(state._rng() * names.length)],
+          kind: isElite ? 'elite' : 'normal', affix,
+          x: clamp(cx + (state._rng() - 0.5) * 2.6, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1),
+          y: clamp(cy + (state._rng() - 0.5) * 2.6, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1),
+          hp: baseHp, maxHp: baseHp, speed: isElite ? 2.45 : 2.15, damage: Math.round((isElite ? 24 : 13) * tierScale),
+          attackCd: 0.4, chillTimer: 0, burnTimer: 0, shieldHp: affix === 'shielding' ? Math.round(baseHp * 0.35) : 0
+        });
+      }
+    }
+
+    function spawnRiftGuardian(state) {
+      const tierScale = 1 + (state.riftTier - 1) * 0.45;
+      const hp = Math.round(780 * tierScale);
+      state.bossSpawned = true;
+      state.monsters.push({
+        id: nextId(state, 'boss'), name: 'Malakor, Sovereign of Cinders', kind: 'boss', affix: 'telegraph',
+        x: clamp(state.player.x + 5.5, -ARENA_HALF_SIZE + 2, ARENA_HALF_SIZE - 2),
+        y: clamp(state.player.y, -ARENA_HALF_SIZE + 2, ARENA_HALF_SIZE - 2),
+        hp, maxHp: hp, speed: 2.35, damage: Math.round(36 * tierScale), attackCd: 0.8, specialCd: 2.8, chillTimer: 0, burnTimer: 0, shieldHp: 0
+      });
+      addCallout(state, 'RIFT GUARDIAN AWAKENED!', 'boss', state.player.x, state.player.y - 1.2);
+    }
+
+    function createArpgGameState({ classId = 'vanguard', seed = 1337 } = {}) {
+      const cls = ARPG_CLASSES[classId];
+      const state = {
+        _seq: 0, _rng: createRng(seed), time: 0, riftTier: 1, riftProgress: 0, bossSpawned: false, bossDefeatedCount: 0, kills: 0, gameOver: false,
+        player: {
+          classId, x: 0, y: 0, aimX: 1, aimY: 0, hp: cls.baseHp, maxHp: cls.baseHp, level: 1, xp: 0, xpToNext: 120,
+          comboStep: 0, comboResetTimer: 0, ultimateCharge: 0, ultimateTimer: 0, potions: 3, maxPotions: 3, potionRechargeTimer: 0,
+          invulnTimer: 0, whirlwindTimer: 0, whirlwindTick: 0, cooldowns: [0, 0, 0, 0], combatRating: 0, activeEssences: [],
+          gear: {}, slotRanks: { weapon: 0, armor: 0, helm: 0, shoulders: 0, amulet: 0, ring: 0 },
+          gems: [
+            { id: 'cinderheart', name: 'Cinderheart Opal', rank: 1, crPerRank: 22 },
+            { id: 'ironbound', name: 'Ironbound Onyx', rank: 1, crPerRank: 20 },
+            { id: 'tempest', name: 'Tempest Topaz', rank: 1, crPerRank: 24 }
+          ],
+          bag: [], gold: 250, scrap: 20, essenceDust: 0, gemFragments: 6
+        },
+        monsters: [], summons: [], hazards: [], projectiles: [], drops: [], callouts: [], slashVfx: []
+      };
+      for (const slot of GEAR_SLOTS) state.player.gear[slot] = createStarterItem(state, slot, classId);
+      recalculatePlayerStats(state);
+      spawnMonsterPack(state, 4, false);
+      spawnMonsterPack(state, 3, true);
+      return state;
+    }
+
+    function getDamageMultiplier(state, skillId = 'all') {
+      const crBonus = 1 + state.player.combatRating / 180;
+      const ultBonus = state.player.ultimateTimer > 0 ? 1.45 : 1.0;
+      let essenceBonus = 1.0;
+      for (const ess of state.player.activeEssences) {
+        if (ess.skillId === 'all') essenceBonus += 0.18;
+        else if (ess.skillId === skillId) essenceBonus += 0.25;
+      }
+      return crBonus * ultBonus * essenceBonus;
+    }
+
+    function hasEssence(state, id) { return state.player.activeEssences.some((e) => e.id === id); }
+
+    function applyDamageToMonster(state, monster, rawDmg, kind = 'hit') {
+      const critRoll = state._rng() < 0.22;
+      const dmg = Math.max(1, Math.round(rawDmg * (critRoll ? 1.65 : 1.0)));
+      let rem = dmg;
+      if (monster.shieldHp > 0) {
+        const ab = Math.min(monster.shieldHp, rem);
+        monster.shieldHp -= ab;
+        rem -= ab;
+      }
+      monster.hp -= rem;
+      addCallout(state, critRoll ? `${dmg}!` : `${dmg}`, critRoll ? 'crit' : kind, monster.x, monster.y - 0.5);
+      return dmg;
+    }
+
+    function grantPlayerXp(state, amount) {
+      state.player.xp += amount;
+      while (state.player.xp >= state.player.xpToNext) {
+        state.player.xp -= state.player.xpToNext;
+        state.player.level += 1;
+        state.player.xpToNext = Math.round(state.player.xpToNext * 1.35);
+        recalculatePlayerStats(state);
+        state.player.hp = state.player.maxHp;
+        addCallout(state, `LEVEL ${state.player.level}!`, 'level', state.player.x, state.player.y - 1.0);
+      }
+    }
+
+    function processMonsterDeaths(state) {
+      const alive = [];
+      for (const m of state.monsters) {
+        if (m.hp > 0) { alive.push(m); continue; }
+        state.kills += 1;
+        if (m.affix === 'molten') {
+          state.hazards.push({ id: nextId(state, 'haz'), kind: 'molten_blast', x: m.x, y: m.y, radius: 2.2, ttl: 1.1, maxTtl: 1.1, damage: Math.round(m.damage * 1.5), hostile: true });
+        }
+        if (m.kind === 'boss') {
+          grantPlayerXp(state, 180);
+          state.bossDefeatedCount += 1;
+          state.bossSpawned = false;
+          state.riftProgress = 0;
+          state.player.gemFragments += 4 + state.riftTier;
+          state.riftTier += 1;
+          const legDrop = rollItemDrop(state, m.x, m.y, 'legendary');
+          state.drops.push(legDrop);
+          state.drops.push({ id: nextId(state, 'drop'), kind: 'gold', x: m.x + 0.6, y: m.y + 0.2, amount: 180 * state.riftTier });
+          addCallout(state, `RIFT TIER ${state.riftTier}!`, 'boss', m.x, m.y - 1.1);
+          audioSys.playBell();
+        } else if (m.kind === 'elite') {
+          grantPlayerXp(state, 65);
+          state.drops.push({ id: nextId(state, 'drop'), kind: 'rift_orb', x: m.x - 0.35, y: m.y, amount: 14 });
+          state.drops.push({ id: nextId(state, 'drop'), kind: 'rift_orb', x: m.x + 0.35, y: m.y, amount: 14 });
+          state.drops.push({ id: nextId(state, 'drop'), kind: 'health_globe', x: m.x, y: m.y + 0.4, amount: 0.28 });
+          const d = rollItemDrop(state, m.x, m.y - 0.3);
+          state.drops.push(d);
+          if (d.item.rarity === 'legendary') audioSys.playBell();
+        } else {
+          grantPlayerXp(state, 26);
+          state.riftProgress = Math.min(100, state.riftProgress + 6);
+          if (state._rng() < 0.55) state.drops.push({ id: nextId(state, 'drop'), kind: 'gold', x: m.x, y: m.y, amount: 18 + state.riftTier * 8 });
+          if (state._rng() < 0.32) state.drops.push({ id: nextId(state, 'drop'), kind: 'health_globe', x: m.x + 0.25, y: m.y, amount: 0.16 });
+          if (state._rng() < 0.35) {
+            const d = rollItemDrop(state, m.x, m.y);
+            state.drops.push(d);
+            if (d.item.rarity === 'legendary') audioSys.playBell();
+          }
+        }
+      }
+      state.monsters = alive;
+      if (!state.bossSpawned && state.riftProgress >= 100) spawnRiftGuardian(state);
+    }
+
+    function triggerPrimaryAttack(state, targetX, targetY) {
+      if (state.gameOver) return { hitCount: 0 };
+      const cls = ARPG_CLASSES[state.player.classId];
+      const pri = cls.primarySkill;
+      const dx = (targetX ?? state.player.x + state.player.aimX) - state.player.x;
+      const dy = (targetY ?? state.player.y + state.player.aimY) - state.player.y;
+      const len = Math.hypot(dx, dy) || 1;
+      state.player.aimX = dx / len;
+      state.player.aimY = dy / len;
+
+      state.player.comboStep = (state.player.comboStep % 3) + 1;
+      state.player.comboResetTimer = 1.8;
+      const comboMult = state.player.comboStep === 3 ? 1.45 : 1.0;
+      const ultGain = state.player.comboStep === 3 ? pri.ultGain + 6 : pri.ultGain;
+      state.player.ultimateCharge = Math.min(100, state.player.ultimateCharge + ultGain);
+      const dmg = pri.baseDmg * comboMult * getDamageMultiplier(state, pri.id);
+      let hitCount = 0;
+
+      state.slashVfx.push({ x: state.player.x, y: state.player.y, ax: state.player.aimX, ay: state.player.aimY, ttl: 0.22, color: cls.accent });
+
+      if (pri.kind === 'melee') {
+        audioSys.playImpact(220, 0.08);
+        for (const m of state.monsters) {
+          const mdx = m.x - state.player.x, mdy = m.y - state.player.y, d = Math.hypot(mdx, mdy);
+          if (d <= pri.range && (d < 1.2 || (mdx / d) * state.player.aimX + (mdy / d) * state.player.aimY >= pri.arcCos)) {
+            applyDamageToMonster(state, m, dmg);
+            hitCount += 1;
+          }
+        }
+      } else {
+        audioSys.playImpact(pri.kind === 'ranged_chain' ? 620 : 340, 0.07);
+        state.projectiles.push({
+          id: nextId(state, 'proj'), kind: pri.kind, x: state.player.x, y: state.player.y,
+          vx: state.player.aimX * 15, vy: state.player.aimY * 15, ttl: 0.65, radius: 0.9,
+          damage: dmg, pierce: pri.kind === 'ranged_pierce' ? 3 : 1, chains: pri.kind === 'ranged_chain' ? 2 : 0, hitIds: []
+        });
+      }
+      processMonsterDeaths(state);
+      return { hitCount, comboStep: state.player.comboStep };
+    }
+
+    function castSkill(state, slotIndex, targetX, targetY) {
+      if (state.gameOver) return { ok: false };
+      const cls = ARPG_CLASSES[state.player.classId];
+      const skill = cls.skills[slotIndex];
+      if (!skill || state.player.cooldowns[slotIndex] > 0) return { ok: false };
+
+      const tx = targetX ?? (state.player.x + state.player.aimX * 3.2);
+      const ty = targetY ?? (state.player.y + state.player.aimY * 3.2);
+      const dx = tx - state.player.x, dy = ty - state.player.y, len = Math.hypot(dx, dy) || 1;
+      state.player.aimX = dx / len;
+      state.player.aimY = dy / len;
+      state.player.cooldowns[slotIndex] = skill.cooldown;
+      state.player.ultimateCharge = Math.min(100, state.player.ultimateCharge + 10);
+
+      let firestormTriggered = false;
+      const dmgMult = getDamageMultiplier(state, skill.id);
+      audioSys.playImpact(skill.kind === 'meteor' ? 120 : 420, 0.14);
+
+      if (skill.kind === 'spin') {
+        state.player.whirlwindTimer = skill.duration;
+        state.player.whirlwindTick = 0;
+        const rad = hasEssence(state, 'tempest_blades') ? skill.radius * 1.35 : skill.radius;
+        for (const m of state.monsters) if (dist(state.player.x, state.player.y, m.x, m.y) <= rad) applyDamageToMonster(state, m, skill.baseDmg * dmgMult);
+      } else if (skill.kind === 'aoe') {
+        const cx = clamp(tx, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        const cy = clamp(ty, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        for (const m of state.monsters) if (dist(cx, cy, m.x, m.y) <= skill.radius) applyDamageToMonster(state, m, skill.baseDmg * dmgMult);
+        state.hazards.push({ id: nextId(state, 'haz'), kind: hasEssence(state, 'earthshaker') ? 'burning_ground' : 'frost_zone', x: cx, y: cy, radius: skill.radius, ttl: hasEssence(state, 'earthshaker') ? 3.5 : 0.8, maxTtl: 3.5, damage: hasEssence(state, 'earthshaker') ? Math.round(18 * dmgMult) : 0, tickTimer: 0, hostile: false });
+      } else if (skill.kind === 'dash') {
+        const ox = state.player.x, oy = state.player.y;
+        const nx = clamp(ox + state.player.aimX * skill.dashDist, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        const ny = clamp(oy + state.player.aimY * skill.dashDist, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        state.player.x = nx; state.player.y = ny;
+        state.player.invulnTimer = Math.max(state.player.invulnTimer, 0.45);
+        for (const m of state.monsters) if (dist(nx, ny, m.x, m.y) <= skill.radius + 0.8 || dist(ox, oy, m.x, m.y) <= skill.radius) applyDamageToMonster(state, m, skill.baseDmg * dmgMult);
+      } else if (skill.kind === 'pull') {
+        const px = state.player.x + state.player.aimX * 1.4, py = state.player.y + state.player.aimY * 1.4;
+        for (const m of state.monsters) {
+          if (dist(state.player.x, state.player.y, m.x, m.y) <= skill.range) {
+            m.x = px + (state._rng() - 0.5) * 0.6; m.y = py + (state._rng() - 0.5) * 0.6;
+            applyDamageToMonster(state, m, skill.baseDmg * dmgMult);
+          }
+        }
+      } else if (skill.kind === 'meteor') {
+        const cx = clamp(tx, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        const cy = clamp(ty, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        const rad = hasEssence(state, 'meteor_shower') ? skill.radius * 1.25 : skill.radius;
+        for (const m of state.monsters) {
+          if (dist(cx, cy, m.x, m.y) <= rad) { applyDamageToMonster(state, m, skill.baseDmg * dmgMult); m.burnTimer = 2.5; }
+        }
+        state.hazards.push({ id: nextId(state, 'haz'), kind: 'burning_ground', x: cx, y: cy, radius: rad, ttl: skill.burnDuration, maxTtl: skill.burnDuration, damage: Math.round((hasEssence(state, 'plague_alembic') ? 28 : 20) * dmgMult), tickTimer: 0, hostile: false });
+      } else if (skill.kind === 'frost') {
+        for (const m of state.monsters) {
+          if (dist(state.player.x, state.player.y, m.x, m.y) <= skill.radius) { applyDamageToMonster(state, m, skill.baseDmg * dmgMult); m.chillTimer = skill.chillDuration; }
+        }
+        state.hazards.push({ id: nextId(state, 'haz'), kind: 'frost_zone', x: state.player.x, y: state.player.y, radius: skill.radius, ttl: 1.4, maxTtl: 1.4, damage: 0, hostile: false });
+      } else if (skill.kind === 'cyclone') {
+        const cx = clamp(tx, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        const cy = clamp(ty, -ARENA_HALF_SIZE + 1, ARENA_HALF_SIZE - 1);
+        const pullBoost = hasEssence(state, 'gale_conduit') ? 1.25 : 1.0;
+        const overlappingBurn = state.hazards.find((h) => h.kind === 'burning_ground' && dist(cx, cy, h.x, h.y) <= h.radius + skill.radius);
+        if (overlappingBurn) {
+          firestormTriggered = true;
+          addCallout(state, 'FIRESTORM!', 'synergy', cx, cy - 1.1);
+          state.hazards.push({ id: nextId(state, 'haz'), kind: 'firestorm_ring', x: cx, y: cy, radius: skill.radius * 1.35, ttl: 1.2, maxTtl: 1.2, damage: 0, hostile: false });
+        }
+        for (const m of state.monsters) {
+          if (dist(cx, cy, m.x, m.y) <= skill.radius + 0.6) {
+            m.x += (cx - m.x) * 0.45; m.y += (cy - m.y) * 0.45;
+            applyDamageToMonster(state, m, (firestormTriggered ? skill.baseDmg * 2.15 * pullBoost : skill.baseDmg * pullBoost) * dmgMult, firestormTriggered ? 'synergy' : 'hit');
+          }
+        }
+      } else if (skill.kind === 'summon') {
+        const count = skill.count + (hasEssence(state, 'risen_legion') ? 1 : 0);
+        state.summons = [];
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2;
+          state.summons.push({ id: nextId(state, 'sum'), x: state.player.x + Math.cos(a) * 1.5, y: state.player.y + Math.sin(a) * 1.5, ttl: skill.duration, damage: Math.round(skill.baseDmg * dmgMult), attackCd: 0.2 });
+        }
+        addCallout(state, `${count} GUARDIANS RISEN`, 'level', state.player.x, state.player.y - 0.9);
+      }
+      processMonsterDeaths(state);
+      return { ok: true, firestormTriggered };
+    }
+
+    function castUltimate(state) {
+      if (state.gameOver || state.player.ultimateCharge < 100) return { ok: false };
+      const cls = ARPG_CLASSES[state.player.classId];
+      state.player.ultimateCharge = 0;
+      state.player.ultimateTimer = cls.ultimate.duration;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + Math.round(state.player.maxHp * 0.25));
+      const dmgMult = getDamageMultiplier(state, 'all');
+      for (const m of state.monsters) if (dist(state.player.x, state.player.y, m.x, m.y) <= 5.2) applyDamageToMonster(state, m, 95 * dmgMult, 'crit');
+      addCallout(state, `${cls.ultimate.name.toUpperCase()}!`, 'boss', state.player.x, state.player.y - 1.2);
+      audioSys.playBell();
+      processMonsterDeaths(state);
+      return { ok: true };
+    }
+
+    function useHealthPotion(state) {
+      if (state.gameOver || state.player.potions <= 0 || state.player.hp >= state.player.maxHp) return { ok: false };
+      state.player.potions -= 1;
+      const heal = Math.round(state.player.maxHp * 0.45);
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+      addCallout(state, `+${heal} HP`, 'heal', state.player.x, state.player.y - 0.8);
+      audioSys.playImpact(780, 0.09);
+      return { ok: true, heal };
+    }
+
+    function pickupFloorDrop(state, dropId) {
+      const idx = state.drops.findIndex((d) => d.id === dropId);
+      if (idx === -1) return { picked: false };
+      const drop = state.drops[idx];
+      state.drops.splice(idx, 1);
+      if (drop.kind === 'gold') { state.player.gold += drop.amount; addCallout(state, `+${drop.amount} Gold`, 'gold', drop.x, drop.y - 0.5); return { picked: true, kind: 'gold' }; }
+      if (drop.kind === 'health_globe') {
+        const heal = Math.round(state.player.maxHp * drop.amount);
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+        addCallout(state, `+${heal} HP`, 'heal', drop.x, drop.y - 0.5);
+        return { picked: true, kind: 'health_globe' };
+      }
+      if (drop.kind === 'rift_orb') {
+        state.riftProgress = Math.min(100, state.riftProgress + drop.amount);
+        grantPlayerXp(state, 18);
+        addCallout(state, `+${drop.amount}% Rift`, 'level', drop.x, drop.y - 0.5);
+        return { picked: true, kind: 'rift_orb' };
+      }
+      if (drop.kind === 'item') {
+        state.player.bag.push(drop.item);
+        const eq = state.player.gear[drop.item.slot];
+        return { picked: true, kind: 'item', item: drop.item, isCrUpgrade: !eq || drop.item.combatRating > eq.combatRating };
+      }
+      return { picked: false };
+    }
+
+    function equipBagItem(state, itemId) {
+      const idx = state.player.bag.findIndex((i) => i.id === itemId);
+      if (idx === -1) return { ok: false };
+      const item = state.player.bag[idx];
+      state.player.bag.splice(idx, 1);
+      const prev = state.player.gear[item.slot];
+      if (prev) state.player.bag.push(prev);
+      state.player.gear[item.slot] = item;
+      recalculatePlayerStats(state);
+      return { ok: true };
+    }
+
+    function salvageUnequippedItems(state) {
+      const count = state.player.bag.length;
+      if (!count) return { salvagedCount: 0, scrapGained: 0, dustGained: 0 };
+      const scrapMap = { common: 8, magic: 15, rare: 26, legendary: 45 };
+      let scrapGained = 0, dustGained = 0;
+      for (const item of state.player.bag) {
+        scrapGained += scrapMap[item.rarity] || 8;
+        if (item.rarity === 'legendary') dustGained += 3;
+        else if (item.rarity === 'rare') dustGained += 1;
+      }
+      state.player.bag = [];
+      state.player.scrap += scrapGained;
+      state.player.essenceDust += dustGained;
+      return { salvagedCount: count, scrapGained, dustGained };
+    }
+
+    function upgradeGemRank(state, gemIndex) {
+      const gem = state.player.gems[gemIndex];
+      if (!gem || gem.rank >= 5) return { ok: false };
+      const cost = gem.rank * 3;
+      if (state.player.gemFragments < cost) return { ok: false };
+      state.player.gemFragments -= cost;
+      gem.rank += 1;
+      recalculatePlayerStats(state);
+      return { ok: true };
+    }
+
+    function upgradeGearSlotRank(state, slot) {
+      if (!GEAR_SLOTS.includes(slot)) return { ok: false };
+      const cur = state.player.slotRanks[slot] || 0;
+      const cost = (cur + 1) * 15;
+      if (state.player.scrap < cost) return { ok: false };
+      state.player.scrap -= cost;
+      state.player.slotRanks[slot] = cur + 1;
+      recalculatePlayerStats(state);
+      return { ok: true };
+    }
+
+    function reviveInRift(state) {
+      state.gameOver = false;
+      state.player.hp = state.player.maxHp;
+      state.player.potions = state.player.maxPotions;
+      state.player.invulnTimer = 2.0;
+      state.player.x = 0; state.player.y = 0;
+      state.hazards = state.hazards.filter((h) => !h.hostile);
+      addCallout(state, 'REVIVED AT RIFT CHECKPOINT', 'level', 0, -1.0);
+    }
+
+    function stepArpgWorld(state, dt, inputMove = { dx: 0, dy: 0 }) {
+      if (state.gameOver) return state;
+      const cls = ARPG_CLASSES[state.player.classId];
+      state.time += dt;
+
+      const moveMag = Math.hypot(inputMove.dx || 0, inputMove.dy || 0);
+      if (moveMag > 0.05) {
+        const nx = (inputMove.dx || 0) / moveMag, ny = (inputMove.dy || 0) / moveMag;
+        const spd = cls.moveSpeed * (state.player.ultimateTimer > 0 ? 1.25 : 1.0);
+        state.player.x = clamp(state.player.x + nx * spd * dt, -ARENA_HALF_SIZE + 0.8, ARENA_HALF_SIZE - 0.8);
+        state.player.y = clamp(state.player.y + ny * spd * dt, -ARENA_HALF_SIZE + 0.8, ARENA_HALF_SIZE - 0.8);
+        state.player.aimX = nx; state.player.aimY = ny;
+      }
+
+      for (let i = 0; i < 4; i++) state.player.cooldowns[i] = Math.max(0, state.player.cooldowns[i] - dt);
+      if (state.player.comboResetTimer > 0) {
+        state.player.comboResetTimer -= dt;
+        if (state.player.comboResetTimer <= 0) state.player.comboStep = 0;
+      }
+      if (state.player.ultimateTimer > 0) state.player.ultimateTimer = Math.max(0, state.player.ultimateTimer - dt);
+      if (state.player.invulnTimer > 0) state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
+      if (state.player.potions < state.player.maxPotions) {
+        state.player.potionRechargeTimer += dt;
+        if (state.player.potionRechargeTimer >= 12) { state.player.potionRechargeTimer = 0; state.player.potions += 1; }
+      }
+
+      if (state.player.whirlwindTimer > 0) {
+        state.player.whirlwindTimer = Math.max(0, state.player.whirlwindTimer - dt);
+        state.player.whirlwindTick -= dt;
+        if (state.player.whirlwindTick <= 0) {
+          state.player.whirlwindTick = 0.35;
+          const skill = cls.skills[0];
+          const rad = hasEssence(state, 'tempest_blades') ? skill.radius * 1.35 : skill.radius;
+          const dmg = skill.baseDmg * 0.7 * getDamageMultiplier(state, 'whirlwind');
+          for (const m of state.monsters) if (dist(state.player.x, state.player.y, m.x, m.y) <= rad) applyDamageToMonster(state, m, dmg);
+        }
+      }
+
+      state.projectiles = state.projectiles.filter((p) => {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.ttl -= dt;
+        if (p.ttl <= 0) return false;
+        for (const m of state.monsters) {
+          if (p.hitIds.includes(m.id)) continue;
+          if (dist(p.x, p.y, m.x, m.y) <= p.radius + 0.4) {
+            p.hitIds.push(m.id);
+            applyDamageToMonster(state, m, p.damage);
+            if (p.chains > 0) {
+              const other = state.monsters.find((o) => o.id !== m.id && !p.hitIds.includes(o.id) && dist(m.x, m.y, o.x, o.y) <= 4.5);
+              if (other) { p.hitIds.push(other.id); applyDamageToMonster(state, other, p.damage * 0.75); }
+            }
+            p.pierce -= 1;
+            if (p.pierce <= 0) return false;
+          }
+        }
+        return true;
+      });
+
+      const actHaz = [];
+      for (const h of state.hazards) {
+        h.ttl -= dt;
+        if (h.hostile) {
+          if (h.ttl <= 0) {
+            if (dist(state.player.x, state.player.y, h.x, h.y) <= h.radius && state.player.invulnTimer <= 0) {
+              state.player.hp = Math.max(0, state.player.hp - h.damage);
+              addCallout(state, `-${h.damage}`, 'dmg_taken', state.player.x, state.player.y - 0.6);
+            }
+            continue;
+          }
+          actHaz.push(h);
+        } else {
+          if (h.ttl <= 0) continue;
+          if (h.damage > 0) {
+            h.tickTimer -= dt;
+            if (h.tickTimer <= 0) {
+              h.tickTimer = 0.5;
+              for (const m of state.monsters) if (dist(h.x, h.y, m.x, m.y) <= h.radius) applyDamageToMonster(state, m, h.damage);
+            }
+          }
+          actHaz.push(h);
+        }
+      }
+      state.hazards = actHaz;
+
+      state.summons = state.summons.filter((s) => {
+        s.ttl -= dt;
+        if (s.ttl <= 0) return false;
+        s.attackCd = Math.max(0, s.attackCd - dt);
+        const tgt = state.monsters[0];
+        if (tgt) {
+          const d = dist(s.x, s.y, tgt.x, tgt.y);
+          if (d > 1.3) { s.x += ((tgt.x - s.x) / d) * 4.2 * dt; s.y += ((tgt.y - s.y) / d) * 4.2 * dt; }
+          else if (s.attackCd <= 0) { s.attackCd = 0.75; applyDamageToMonster(state, tgt, s.damage); }
+        }
+        return true;
+      });
+
+      for (const m of state.monsters) {
+        if (m.chillTimer > 0) m.chillTimer = Math.max(0, m.chillTimer - dt);
+        if (m.burnTimer > 0) m.burnTimer = Math.max(0, m.burnTimer - dt);
+        m.attackCd = Math.max(0, m.attackCd - dt);
+        const d = dist(m.x, m.y, state.player.x, state.player.y);
+        const spd = m.chillTimer > 0 ? m.speed * 0.5 : m.speed;
+        if (d > 1.35) {
+          m.x += ((state.player.x - m.x) / d) * spd * dt;
+          m.y += ((state.player.y - m.y) / d) * spd * dt;
+        } else if (m.attackCd <= 0) {
+          m.attackCd = m.kind === 'boss' ? 1.1 : 1.35;
+          if (state.player.invulnTimer <= 0) {
+            state.player.hp = Math.max(0, state.player.hp - m.damage);
+            addCallout(state, `-${m.damage}`, 'dmg_taken', state.player.x, state.player.y - 0.6);
+            if (m.affix === 'vampiric') m.hp = Math.min(m.maxHp, m.hp + Math.round(m.damage * 0.7));
+          }
+        }
+        if (m.kind === 'boss') {
+          m.specialCd = (m.specialCd ?? 3.0) - dt;
+          if (m.specialCd <= 0) {
+            m.specialCd = 3.6;
+            state.hazards.push({ id: nextId(state, 'haz'), kind: 'boss_telegraph', x: state.player.x, y: state.player.y, radius: 2.5, ttl: 1.35, maxTtl: 1.35, damage: Math.round(m.damage * 1.45), hostile: true });
+          }
+        }
+      }
+
+      for (const drop of [...state.drops]) {
+        if (drop.kind !== 'item' && dist(state.player.x, state.player.y, drop.x, drop.y) <= 1.65) {
+          pickupFloorDrop(state, drop.id);
+        }
+      }
+      processMonsterDeaths(state);
+      if (!state.bossSpawned && state.riftProgress >= 100) spawnRiftGuardian(state);
+      if (!state.bossSpawned && state.monsters.length < 4) {
+        const elite = state.kills % 5 === 0;
+        spawnMonsterPack(state, elite ? 3 : 4, elite);
+      }
+
+      state.callouts = state.callouts.filter((c) => { c.ttl -= dt; c.y -= dt * 0.75; return c.ttl > 0; });
+      state.slashVfx = state.slashVfx.filter((v) => { v.ttl -= dt; return v.ttl > 0; });
+      if (state.player.hp <= 0) state.gameOver = true;
+      return state;
+    }
+
+    // ===== Procedural Dark-Fantasy Web Audio =====
+    const audioSys = {
+      enabled: false,
+      ctx: null,
+      ensure() {
+        if (!this.enabled) return false;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return true;
+      },
+      playImpact(freq = 240, dur = 0.08) {
+        if (!this.ensure()) return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq, now);
+        o.frequency.exponentialRampToValueAtTime(55, now + dur);
+        g.gain.setValueAtTime(0.06, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(now); o.stop(now + dur);
+      },
+      playBell() {
+        if (!this.ensure()) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f, now + idx * 0.045);
+          g.gain.setValueAtTime(0.05, now + idx * 0.045);
+          g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.45);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(now + idx * 0.045); o.stop(now + idx * 0.045 + 0.45);
+        });
+      }
+    };
+
+    // ===== Theme Helper =====
+    function getThemeColors() {
+      const style = getComputedStyle(document.documentElement);
+      const isLight = document.documentElement.classList.contains('light');
+      const read = (v, fb) => style.getPropertyValue(v).trim() || fb;
+      return {
+        isLight,
+        bg: read('--background', isLight ? '#e8ecf2' : '#0a0d13'),
+        card: read('--card', isLight ? '#ffffff' : '#131924'),
+        border: read('--border', isLight ? '#cbd5e1' : '#283244'),
+        fg: read('--foreground', isLight ? '#0f172a' : '#f1f5f9'),
+        muted: read('--muted-foreground', isLight ? '#475569' : '#94a3b8')
+      };
+    }
+
+    // ===== Game State & Class Profiles =====
+    const profiles = {
+      vanguard: createArpgGameState({ classId: 'vanguard', seed: 101 }),
+      arcanist: createArpgGameState({ classId: 'arcanist', seed: 202 }),
+      gravewarden: createArpgGameState({ classId: 'gravewarden', seed: 303 })
+    };
+    let activeClassId = 'vanguard';
+    let game = profiles[activeClassId];
+    let pendingUpgradeToastItem = null;
+
+    window.__ABYSSAL_STATE__ = () => ({ activeClassId, game });
+
+    // Input state
+    const keysDown = new Set();
+    let vstickMove = { dx: 0, dy: 0 };
+    let vstickActive = false;
+
+    // ===== Isometric Projection & Renderer =====
+    const TILE_W = 46;
+    const TILE_H = 23;
+    function isoProject(wx, wy, camX, camY, w, h) {
+      const rx = wx - camX;
+      const ry = wy - camY;
+      return {
+        sx: w / 2 + (rx - ry) * TILE_W,
+        sy: h / 2 + (rx + ry) * TILE_H
+      };
+    }
+    function screenToWorld(sx, sy, camX, camY, w, h) {
+      const dx = (sx - w / 2) / TILE_W;
+      const dy = (sy - h / 2) / TILE_H;
+      return {
+        wx: camX + (dx + dy) / 2,
+        wy: camY + (dy - dx) / 2
+      };
+    }
+
+    const PILLARS = [
+      { x: -5, y: -5 }, { x: 5, y: -5 }, { x: -5, y: 5 }, { x: 5, y: 5 }
+    ];
+
+    function renderDungeon() {
+      const canvas = document.getElementById('arpg-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(300, Math.round(rect.width));
+      const h = Math.max(360, Math.round(rect.height));
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const theme = getThemeColors();
+      const camX = game.player.x;
+      const camY = game.player.y;
+
+      // Dark stone void backdrop
+      ctx.fillStyle = theme.isLight ? '#1e293b' : '#07090e';
+      ctx.fillRect(0, 0, w, h);
+
+      // Isometric stone floor diamonds
+      const minX = Math.max(-ARENA_HALF_SIZE, Math.floor(camX - 10));
+      const maxX = Math.min(ARENA_HALF_SIZE - 1, Math.ceil(camX + 10));
+      const minY = Math.max(-ARENA_HALF_SIZE, Math.floor(camY - 10));
+      const maxY = Math.min(ARENA_HALF_SIZE - 1, Math.ceil(camY + 10));
+
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gy = minY; gy <= maxY; gy++) {
+          const p0 = isoProject(gx, gy, camX, camY, w, h);
+          const p1 = isoProject(gx + 1, gy, camX, camY, w, h);
+          const p2 = isoProject(gx + 1, gy + 1, camX, camY, w, h);
+          const p3 = isoProject(gx, gy + 1, camX, camY, w, h);
+          const checker = (Math.abs(gx + gy) % 2 === 0);
+          ctx.beginPath();
+          ctx.moveTo(p0.sx, p0.sy);
+          ctx.lineTo(p1.sx, p1.sy);
+          ctx.lineTo(p2.sx, p2.sy);
+          ctx.lineTo(p3.sx, p3.sy);
+          ctx.closePath();
+          ctx.fillStyle = checker ? '#151b26' : '#111620';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(148,163,184,0.08)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      // Arena perimeter boundary outline
+      const c0 = isoProject(-ARENA_HALF_SIZE, -ARENA_HALF_SIZE, camX, camY, w, h);
+      const c1 = isoProject(ARENA_HALF_SIZE, -ARENA_HALF_SIZE, camX, camY, w, h);
+      const c2 = isoProject(ARENA_HALF_SIZE, ARENA_HALF_SIZE, camX, camY, w, h);
+      const c3 = isoProject(-ARENA_HALF_SIZE, ARENA_HALF_SIZE, camX, camY, w, h);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(c0.sx, c0.sy); ctx.lineTo(c1.sx, c1.sy); ctx.lineTo(c2.sx, c2.sy); ctx.lineTo(c3.sx, c3.sy);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Ground Hazards (Burning Ground, Frost, Firestorm, Boss Telegraph)
+      for (const haz of game.hazards) {
+        const pt = isoProject(haz.x, haz.y, camX, camY, w, h);
+        const rx = haz.radius * TILE_W * 0.9;
+        const ry = haz.radius * TILE_H * 0.9;
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(pt.sx, pt.sy, rx, ry, 0, 0, Math.PI * 2);
+        if (haz.kind === 'burning_ground') {
+          ctx.fillStyle = 'rgba(249,115,22,0.34)';
+          ctx.fill();
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (haz.kind === 'frost_zone') {
+          ctx.fillStyle = 'rgba(14,165,233,0.28)';
+          ctx.fill();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (haz.kind === 'firestorm_ring') {
+          ctx.fillStyle = 'rgba(245,158,11,0.36)';
+          ctx.fill();
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        } else {
+          // Hostile telegraph
+          const prog = 1 - haz.ttl / (haz.maxTtl || 1.35);
+          ctx.fillStyle = 'rgba(239,68,68,0.26)';
+          ctx.fill();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(pt.sx, pt.sy, rx * clamp(prog, 0.05, 1), ry * clamp(prog, 0.05, 1), 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(239,68,68,0.42)';
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Active Whirlwind Ring around Player
+      if (game.player.whirlwindTimer > 0) {
+        const pIso = isoProject(game.player.x, game.player.y, camX, camY, w, h);
+        ctx.save();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(pIso.sx, pIso.sy, 90, 45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Depth-sorted Entities: Pillars, Drops, Summons, Monsters, Player
+      const drawables = [];
+      for (const p of PILLARS) {
+        drawables.push({ depth: p.x + p.y, draw: () => {
+          const pt = isoProject(p.x, p.y, camX, camY, w, h);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(pt.sx - 12, pt.sy - 62, 24, 62);
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(pt.sx - 15, pt.sy - 66, 30, 8);
+          // Flickering Brazier flame on top
+          const fl = Math.sin(game.time * 9 + p.x) * 3;
+          const gr = ctx.createRadialGradient(pt.sx, pt.sy - 72, 2, pt.sx, pt.sy - 72, 34);
+          gr.addColorStop(0, 'rgba(251,191,36,0.92)');
+          gr.addColorStop(0.5, 'rgba(249,115,22,0.42)');
+          gr.addColorStop(1, 'rgba(249,115,22,0)');
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(pt.sx, pt.sy - 72 + fl * 0.4, 34, 0, Math.PI * 2);
+          ctx.fill();
+        }});
+      }
+
+      for (const d of game.drops) {
+        drawables.push({ depth: d.x + d.y, draw: () => {
+          const pt = isoProject(d.x, d.y, camX, camY, w, h);
+          if (d.kind === 'gold') {
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath(); ctx.arc(pt.sx, pt.sy - 4, 6, 0, Math.PI * 2); ctx.fill();
+          } else if (d.kind === 'health_globe') {
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath(); ctx.arc(pt.sx, pt.sy - 6, 8, 0, Math.PI * 2); ctx.fill();
+          } else if (d.kind === 'rift_orb') {
+            ctx.fillStyle = '#0ea5e9';
+            ctx.beginPath(); ctx.arc(pt.sx, pt.sy - 7, 8, 0, Math.PI * 2); ctx.fill();
+          } else if (d.kind === 'item') {
+            const col = RARITY_STYLES[d.item.rarity].color;
+            if (d.item.rarity === 'legendary') {
+              const beam = ctx.createLinearGradient(pt.sx, pt.sy, pt.sx, pt.sy - 135);
+              beam.addColorStop(0, 'rgba(245,158,11,0.85)');
+              beam.addColorStop(1, 'rgba(245,158,11,0)');
+              ctx.fillStyle = beam;
+              ctx.fillRect(pt.sx - 6, pt.sy - 135, 12, 135);
+            }
+            ctx.fillStyle = col;
+            ctx.fillRect(pt.sx - 9, pt.sy - 12, 18, 12);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(pt.sx - 9, pt.sy - 12, 18, 12);
+          }
+        }});
+      }
+
+      for (const s of game.summons) {
+        drawables.push({ depth: s.x + s.y, draw: () => {
+          const pt = isoProject(s.x, s.y, camX, camY, w, h);
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath(); ctx.arc(pt.sx, pt.sy - 16, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#d1fae5';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }});
+      }
+
+      for (const m of game.monsters) {
+        drawables.push({ depth: m.x + m.y, draw: () => {
+          const pt = isoProject(m.x, m.y, camX, camY, w, h);
+          const isBoss = m.kind === 'boss';
+          const isElite = m.kind === 'elite';
+          const r = isBoss ? 22 : isElite ? 16 : 12;
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy, r + 4, (r + 4) * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = isBoss ? '#b91c1c' : isElite ? '#d97706' : (m.chillTimer > 0 ? '#38bdf8' : '#64748b');
+          ctx.beginPath();
+          ctx.ellipse(pt.sx, pt.sy - r, r, r * 1.25, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = isBoss ? '#fca5a5' : isElite ? '#fde68a' : '#cbd5e1';
+          ctx.lineWidth = isBoss || isElite ? 2.4 : 1.2;
+          ctx.stroke();
+
+          // HP bar above monster
+          const bw = isBoss ? 68 : 34;
+          const pct = clamp(m.hp / m.maxHp, 0, 1);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(pt.sx - bw / 2, pt.sy - r * 2.5 - 8, bw, 5);
+          ctx.fillStyle = isBoss || isElite ? '#f59e0b' : '#ef4444';
+          ctx.fillRect(pt.sx - bw / 2, pt.sy - r * 2.5 - 8, bw * pct, 5);
+          if (isElite && m.affix) {
+            ctx.fillStyle = '#fde68a';
+            ctx.font = '700 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(m.affix.toUpperCase(), pt.sx, pt.sy - r * 2.5 - 12);
+          }
+        }});
+      }
+
+      // Player Hero
+      drawables.push({ depth: game.player.x + game.player.y, draw: () => {
+        const pt = isoProject(game.player.x, game.player.y, camX, camY, w, h);
+        const cls = ARPG_CLASSES[game.player.classId];
+        if (game.player.ultimateTimer > 0) {
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy, 32, 16, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy, 17, 9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = cls.accent;
+        ctx.beginPath(); ctx.ellipse(pt.sx, pt.sy - 18, 14, 20, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Aim direction chevron
+        const aimPt = isoProject(game.player.x + game.player.aimX * 1.1, game.player.y + game.player.aimY * 1.1, camX, camY, w, h);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(aimPt.sx, aimPt.sy - 14, 4, 0, Math.PI * 2); ctx.fill();
+      }});
+
+      drawables.sort((a, b) => a.depth - b.depth);
+      drawables.forEach((d) => d.draw());
+
+      // Slash / Projectile VFX
+      for (const s of game.slashVfx) {
+        const pt = isoProject(s.x + s.ax * 1.2, s.y + s.ay * 1.2, camX, camY, w, h);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(pt.sx, pt.sy - 16, 28, -0.8, 1.1);
+        ctx.stroke();
+      }
+      for (const p of game.projectiles) {
+        const pt = isoProject(p.x, p.y, camX, camY, w, h);
+        ctx.fillStyle = p.kind === 'ranged_chain' ? '#38bdf8' : '#10b981';
+        ctx.beginPath(); ctx.arc(pt.sx, pt.sy - 16, 6, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Floating Callouts (min 12px)
+      ctx.font = '700 13px sans-serif';
+      ctx.textAlign = 'center';
+      for (const c of game.callouts) {
+        const pt = isoProject(c.x, c.y, camX, camY, w, h);
+        ctx.fillStyle = c.kind === 'crit' || c.kind === 'synergy' ? '#f59e0b'
+          : c.kind === 'heal' ? '#10b981'
+            : c.kind === 'dmg_taken' ? '#ef4444'
+              : c.kind === 'boss' ? '#fef08a' : '#f8fafc';
+        ctx.fillText(c.text, pt.sx, pt.sy - 26);
+      }
+    }
+
+    // ===== UI Sync & Drawer =====
+    function renderHud() {
+      const cls = ARPG_CLASSES[game.player.classId];
+      document.getElementById('hud-hero-sub').textContent = `Lv.${game.player.level} ${cls.name} (${cls.role}) · CR ${game.player.combatRating}`;
+      document.getElementById('hud-cr').textContent = String(game.player.combatRating);
+      document.getElementById('hud-tier').textContent = `Tier ${game.riftTier}`;
+      document.getElementById('hud-gold').textContent = String(game.player.gold);
+      document.getElementById('hud-scrap').textContent = String(game.player.scrap);
+      document.getElementById('hud-bag-cnt').textContent = String(game.player.bag.length);
+
+      document.getElementById('hud-hp-txt').textContent = `${Math.max(0, Math.round(game.player.hp))} / ${game.player.maxHp}`;
+      document.getElementById('hud-hp-bar').style.width = `${clamp((game.player.hp / game.player.maxHp) * 100, 0, 100)}%`;
+      document.getElementById('hud-lvl-txt').textContent = `Lv.${game.player.level} (${Math.round((game.player.xp / game.player.xpToNext) * 100)}%)`;
+      document.getElementById('hud-ult-txt').textContent = game.player.ultimateTimer > 0
+        ? `ARCHON ${game.player.ultimateTimer.toFixed(1)}s`
+        : `Ult ${Math.round(game.player.ultimateCharge)}%`;
+
+      document.getElementById('hud-rift-label').textContent = game.bossSpawned ? 'RIFT GUARDIAN ACTIVE!' : `Elder Rift Tier ${game.riftTier}`;
+      document.getElementById('hud-rift-pct').textContent = game.bossSpawned ? 'BOSS' : `${Math.round(game.riftProgress)}%`;
+      document.getElementById('hud-rift-bar').style.width = `${game.bossSpawned ? 100 : clamp(game.riftProgress, 0, 100)}%`;
+
+      const boss = game.monsters.find((m) => m.kind === 'boss');
+      const bossBanner = document.getElementById('boss-banner');
+      if (boss) {
+        bossBanner.classList.remove('hidden');
+        document.getElementById('boss-name').textContent = boss.name;
+        document.getElementById('boss-hp-txt').textContent = `${Math.max(0, Math.round(boss.hp))} / ${boss.maxHp}`;
+        document.getElementById('boss-hp-bar').style.width = `${clamp((boss.hp / boss.maxHp) * 100, 0, 100)}%`;
+      } else {
+        bossBanner.classList.add('hidden');
+      }
+
+      document.querySelectorAll('.cls-btn').forEach((b) => {
+        const active = b.dataset.cls === activeClassId;
+        b.className = `cls-btn px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap ${
+          active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-85'
+        }`;
+      });
+
+      document.getElementById('lbl-primary-name').textContent = cls.primarySkill.name;
+      document.getElementById('lbl-potions').textContent = String(game.player.potions);
+      const ultBtn = document.getElementById('btn-ult');
+      const ultReady = game.player.ultimateCharge >= 100;
+      ultBtn.className = `px-3 py-2 rounded-full border text-xs font-bold transition ${
+        ultReady ? 'bg-[#f59e0b] text-white border-[#fde68a]' : 'bg-[var(--secondary)] border-[var(--border)] opacity-70'
+      }`;
+
+      document.querySelectorAll('.skill-btn').forEach((btn) => {
+        const idx = Number(btn.dataset.skill);
+        const skill = cls.skills[idx];
+        const cd = game.player.cooldowns[idx];
+        btn.innerHTML = `
+          <span class="leading-tight">${skill.short}</span>
+          <span class="text-xs font-mono ${cd > 0 ? 'text-[#f59e0b]' : 'text-[var(--muted-foreground)]'}">${cd > 0 ? cd.toFixed(1) : `[${idx + 1}]`}</span>
+        `;
+      });
+
+      const nearbyItem = game.drops.find((d) => d.kind === 'item' && dist(game.player.x, game.player.y, d.x, d.y) <= 2.6);
+      document.getElementById('btn-pickup').classList.toggle('hidden', !nearbyItem);
+      document.getElementById('gameover-overlay').classList.toggle('hidden', !game.gameOver);
+    }
+
+    function renderDrawer() {
+      const cls = ARPG_CLASSES[game.player.classId];
+      const essNames = game.player.activeEssences.map((e) => e.name).join(', ') || 'None yet (Drop Legendaries)';
+      document.getElementById('modal-stats-sub').textContent = `${cls.name} Lv.${game.player.level} · CR ${game.player.combatRating} · Essences: ${essNames}`;
+      document.getElementById('modal-scrap-lbl').textContent = `Scrap: ${game.player.scrap} · Dust: ${game.player.essenceDust}`;
+      document.getElementById('modal-frags-lbl').textContent = `Fragments: ${game.player.gemFragments}`;
+
+      const eqGrid = document.getElementById('equipped-grid');
+      eqGrid.innerHTML = '';
+      GEAR_SLOTS.forEach((slot) => {
+        const item = game.player.gear[slot];
+        const rank = game.player.slotRanks[slot] || 0;
+        const cost = (rank + 1) * 15;
+        const rStyle = RARITY_STYLES[item.rarity];
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1.5 text-xs';
+        card.innerHTML = `
+          <div class="flex justify-between">
+            <span class="uppercase font-bold text-[var(--muted-foreground)]">${slot}</span>
+            <span class="font-mono font-bold">Rank +${rank}</span>
+          </div>
+          <div class="font-bold text-sm" style="color:${rStyle.color}">${item.name}</div>
+          <div class="text-[var(--muted-foreground)]">CR ${item.combatRating} (+${rank * CR_PER_SLOT_RANK} rank) · +${item.bonusHp} HP</div>
+          ${item.essence ? `<div class="text-[#f59e0b] font-medium">${item.essence.name}: ${item.essence.desc}</div>` : ''}
+        `;
+        const upgBtn = document.createElement('button');
+        upgBtn.type = 'button';
+        upgBtn.disabled = game.player.scrap < cost;
+        upgBtn.className = `w-full py-1.5 px-2 rounded text-xs font-semibold ${
+          game.player.scrap >= cost ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] opacity-50 cursor-not-allowed'
+        }`;
+        upgBtn.textContent = `Forge Rank +1 (${cost} Scrap)`;
+        upgBtn.onclick = () => {
+          if (upgradeGearSlotRank(game, slot).ok) {
+            audioSys.playImpact(520, 0.08);
+            renderDrawer();
+            renderHud();
+          }
+        };
+        card.appendChild(upgBtn);
+        eqGrid.appendChild(card);
+      });
+
+      const gemsGrid = document.getElementById('gems-grid');
+      gemsGrid.innerHTML = '';
+      game.player.gems.forEach((gem, idx) => {
+        const cost = gem.rank * 3;
+        const row = document.createElement('div');
+        row.className = 'p-2.5 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] flex items-center justify-between gap-2 text-xs';
+        row.innerHTML = `
+          <div>
+            <div class="font-bold text-[#f59e0b]">${gem.name} (Rank ${gem.rank}/5)</div>
+            <div class="text-[var(--muted-foreground)]">+${gem.rank * gem.crPerRank} Combat Rating</div>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = gem.rank >= 5 || game.player.gemFragments < cost;
+        btn.className = `px-2.5 py-1.5 rounded font-semibold ${
+          gem.rank >= 5 ? 'bg-[var(--card)] text-[var(--success)]'
+            : game.player.gemFragments >= cost ? 'bg-[#0ea5e9] text-white' : 'bg-[var(--card)] opacity-50 cursor-not-allowed'
+        }`;
+        btn.textContent = gem.rank >= 5 ? 'MAX' : `Upgrade (${cost} Frags)`;
+        btn.onclick = () => {
+          if (upgradeGemRank(game, idx).ok) {
+            audioSys.playBell();
+            renderDrawer();
+            renderHud();
+          }
+        };
+        row.appendChild(btn);
+        gemsGrid.appendChild(row);
+      });
+
+      document.getElementById('modal-bag-count').textContent = String(game.player.bag.length);
+      const bagGrid = document.getElementById('bag-grid');
+      bagGrid.innerHTML = '';
+      if (game.player.bag.length === 0) {
+        bagGrid.innerHTML = '<div class="col-span-2 text-xs text-[var(--muted-foreground)] py-3 text-center">Bag empty — slay monsters & elites for gear drops.</div>';
+      } else {
+        game.player.bag.forEach((item) => {
+          const eq = game.player.gear[item.slot];
+          const delta = item.combatRating - (eq ? eq.combatRating : 0);
+          const rStyle = RARITY_STYLES[item.rarity];
+          const card = document.createElement('div');
+          card.className = 'p-2 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1 text-xs';
+          card.innerHTML = `
+            <div class="font-bold" style="color:${rStyle.color}">${item.name}</div>
+            <div class="flex justify-between text-[var(--muted-foreground)]">
+              <span class="uppercase">${item.slot}</span>
+              <span class="font-bold ${delta > 0 ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">${delta >= 0 ? '+' : ''}${delta} CR</span>
+            </div>
+          `;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full py-1 px-2 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold';
+          btn.textContent = 'Equip';
+          btn.onclick = () => {
+            equipBagItem(game, item.id);
+            audioSys.playImpact(600, 0.06);
+            renderDrawer();
+            renderHud();
+          };
+          card.appendChild(btn);
+          bagGrid.appendChild(card);
+        });
+      }
+    }
+
+    function tryPickupNearby() {
+      const nearby = game.drops.filter((d) => d.kind === 'item' && dist(game.player.x, game.player.y, d.x, d.y) <= 2.8);
+      for (const d of nearby) {
+        const res = pickupFloorDrop(game, d.id);
+        if (res.picked && res.isCrUpgrade) {
+          pendingUpgradeToastItem = res.item;
+          document.getElementById('toast-text').textContent = `${res.item.name} (+CR Upgrade!)`;
+          document.getElementById('upgrade-toast').classList.remove('hidden');
+        }
+      }
+      renderHud();
+    }
+
+    // ===== Wire Input & Main Loop =====
+    document.querySelectorAll('.cls-btn').forEach((btn) => {
+      btn.onclick = () => {
+        activeClassId = btn.dataset.cls;
+        game = profiles[activeClassId];
+        pendingUpgradeToastItem = null;
+        document.getElementById('upgrade-toast').classList.add('hidden');
+        renderHud();
+      };
+    });
+
+    document.getElementById('btn-audio').onclick = () => {
+      audioSys.enabled = !audioSys.enabled;
+      document.getElementById('btn-audio').textContent = audioSys.enabled ? 'Audio: ON' : 'Audio: OFF';
+      if (audioSys.enabled) audioSys.playImpact(540, 0.06);
+    };
+
+    document.getElementById('btn-drawer').onclick = () => { renderDrawer(); document.getElementById('gear-modal').classList.remove('hidden'); };
+    document.getElementById('btn-close-drawer').onclick = () => document.getElementById('gear-modal').classList.add('hidden');
+    document.getElementById('btn-salvage-all').onclick = () => {
+      const res = salvageUnequippedItems(game);
+      if (res.salvagedCount > 0) {
+        audioSys.playImpact(380, 0.1);
+        renderDrawer();
+        renderHud();
+      }
+    };
+
+    document.getElementById('btn-toast-equip').onclick = () => {
+      if (pendingUpgradeToastItem) {
+        equipBagItem(game, pendingUpgradeToastItem.id);
+        pendingUpgradeToastItem = null;
+        document.getElementById('upgrade-toast').classList.add('hidden');
+        audioSys.playBell();
+        renderHud();
+      }
+    };
+    document.getElementById('btn-toast-dismiss').onclick = () => document.getElementById('upgrade-toast').classList.add('hidden');
+
+    document.getElementById('btn-primary').onclick = () => triggerPrimaryAttack(game);
+    document.querySelectorAll('.skill-btn').forEach((btn) => {
+      btn.onclick = () => castSkill(game, Number(btn.dataset.skill));
+    });
+    document.getElementById('btn-ult').onclick = () => castUltimate(game);
+    document.getElementById('btn-potion').onclick = () => useHealthPotion(game);
+    document.getElementById('btn-pickup').onclick = tryPickupNearby;
+    document.getElementById('btn-revive').onclick = () => { reviveInRift(game); renderHud(); };
+
+    const canvasEl = document.getElementById('arpg-canvas');
+    canvasEl.addEventListener('pointerdown', (e) => {
+      const rect = canvasEl.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const wPos = screenToWorld(sx, sy, game.player.x, game.player.y, rect.width, rect.height);
+      const clickedDrop = game.drops.find((d) => d.kind === 'item' && dist(wPos.wx, wPos.wy, d.x, d.y) <= 1.25);
+      if (clickedDrop) {
+        const res = pickupFloorDrop(game, clickedDrop.id);
+        if (res.picked && res.isCrUpgrade) {
+          pendingUpgradeToastItem = res.item;
+          document.getElementById('toast-text').textContent = `${res.item.name} (+CR Upgrade!)`;
+          document.getElementById('upgrade-toast').classList.remove('hidden');
+        }
+        renderHud();
+        return;
+      }
+      triggerPrimaryAttack(game, wPos.wx, wPos.wy);
+      renderHud();
+    });
+
+    // Virtual Thumbstick
+    const vzone = document.getElementById('vstick-zone');
+    const vknob = document.getElementById('vstick-knob');
+    const updateStick = (clientX, clientY) => {
+      const r = vzone.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = clientX - cx, dy = clientY - cy;
+      const maxR = r.width / 2 - 14;
+      const d = Math.hypot(dx, dy);
+      const clampedD = Math.min(maxR, d);
+      const nx = d > 1 ? dx / d : 0, ny = d > 1 ? dy / d : 0;
+      vknob.style.transform = `translate(${nx * clampedD}px, ${ny * clampedD}px)`;
+      // Map screen stick axes into isometric world movement axes
+      vstickMove = { dx: nx + ny, dy: ny - nx };
+    };
+    vzone.addEventListener('pointerdown', (e) => { vstickActive = true; updateStick(e.clientX, e.clientY); });
+    window.addEventListener('pointermove', (e) => { if (vstickActive) updateStick(e.clientX, e.clientY); });
+    window.addEventListener('pointerup', () => { vstickActive = false; vstickMove = { dx: 0, dy: 0 }; vknob.style.transform = ''; });
+
+    window.addEventListener('keydown', (e) => {
+      keysDown.add(e.code);
+      if (e.code === 'KeyJ') triggerPrimaryAttack(game);
+      else if (e.code === 'Digit1' || e.code === 'KeyQ') castSkill(game, 0);
+      else if (e.code === 'Digit2' || e.code === 'KeyE') {
+        if (e.code === 'KeyE' && game.drops.some((d) => d.kind === 'item' && dist(game.player.x, game.player.y, d.x, d.y) <= 2.8)) {
+          tryPickupNearby();
+        } else {
+          castSkill(game, 1);
+        }
+      }
+      else if (e.code === 'Digit3' || e.code === 'KeyR') castSkill(game, 2);
+      else if (e.code === 'Digit4' || e.code === 'KeyT') castSkill(game, 3);
+      else if (e.code === 'Space' || e.code === 'KeyF') { e.preventDefault(); castUltimate(game); }
+      else if (e.code === 'KeyH') useHealthPotion(game);
+    });
+    window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+
+    window.addEventListener('themechange', renderDungeon);
+
+    let lastTs = 0;
+    function loop(ts) {
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+
+      // Keyboard movement transformed to isometric screen directions
+      let sx = 0, sy = 0;
+      if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) sx -= 1;
+      if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) sx += 1;
+      if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) sy -= 1;
+      if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) sy += 1;
+      const move = sx !== 0 || sy !== 0 ? { dx: sx + sy, dy: sy - sx } : vstickMove;
+
+      if (document.getElementById('gear-modal').classList.contains('hidden')) {
+        stepArpgWorld(game, dt, move);
+      }
+      renderDungeon();
+      renderHud();
+      requestAnimationFrame(loop);
+    }
+
+    renderHud();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "cleanroom-arcade",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Clean-room simulation engines and playable HTML5 games",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
