@@ -149,8 +149,8 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
 
 test('both signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
   const apks = [
-    path.join(ROOT, 'apks', 'ApexShift-v1.0.0-release.apk'),
-    path.join(ROOT, 'apks', 'AbyssalRift-v1.0.0-release.apk')
+    path.join(ROOT, 'apks', 'ApexShift-v1.1.0-release.apk'),
+    path.join(ROOT, 'apks', 'AbyssalRift-v1.1.0-release.apk')
   ];
 
   for (const apkPath of apks) {

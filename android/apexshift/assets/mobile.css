@@ -400,3 +400,31 @@ button { touch-action: manipulation; cursor: pointer; border: none; color: inher
   .pedal-grid { grid-template-columns: repeat(4, 1fr); }
   .btn-action { min-height: 44px; padding: 8px; font-size: 12px; }
 }
+
+/* v1.1 visual polish */
+html, body {
+  background: linear-gradient(180deg, rgba(5,8,14,0.78), rgba(5,8,14,0.92)), url('img/backdrop.jpg') center top / cover fixed no-repeat #05080e;
+}
+.card, .panel, section, header {
+  background: linear-gradient(160deg, rgba(30,41,59,0.72), rgba(10,14,22,0.82));
+  border: 1px solid rgba(251,191,36,0.22);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+button {
+  transition: transform .08s ease, box-shadow .2s ease;
+}
+button:active { transform: scale(0.96); }
+.btn-primary, .btn-action {
+  background: linear-gradient(180deg, #fbbf24, #d97706);
+  color: #1a1004;
+  border: 0;
+  border-radius: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  box-shadow: 0 4px 14px rgba(245,158,11,0.45), inset 0 1px 0 rgba(255,255,255,0.45);
+}
+h1, h2, h3 { text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+canvas { border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.6), 0 0 0 1px rgba(56,189,248,0.25); }

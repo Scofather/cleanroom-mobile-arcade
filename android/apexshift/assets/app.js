@@ -1477,6 +1477,9 @@ function renderTachometer(vehicle, spec, upgrades, phase) {
   ctx.fillText(`${Math.round(vehicle.rpm)} RPM`, cx, cy + 24);
 }
 
+const backdropImg = typeof Image !== 'undefined' ? new Image() : null;
+if (backdropImg) backdropImg.src = 'img/backdrop.jpg';
+
 function renderStripCanvas() {
   const canvas = document.getElementById('strip-canvas');
   if (!canvas || !raceState) return;
@@ -1501,7 +1504,20 @@ function renderStripCanvas() {
   ctx.fillRect(0, 0, w, h);
 
   const roadTop = h * 0.5;
-  ctx.fillStyle = '#181c24';
+  if (backdropImg && backdropImg.complete && backdropImg.naturalWidth) {
+    const bh = h * 0.78, bw = bh * (backdropImg.naturalWidth / backdropImg.naturalHeight);
+    const par = (-(player.distanceM * 3)) % bw;
+    for (let bx = par - bw; bx < w; bx += bw) ctx.drawImage(backdropImg, bx, roadTop - bh * 0.62, bw, bh);
+    const fade = ctx.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, 'rgba(7,11,20,0.35)');
+    fade.addColorStop(1, 'rgba(7,11,20,0.55)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const road = ctx.createLinearGradient(0, roadTop, 0, h);
+  road.addColorStop(0, 'rgba(24,28,36,0.88)');
+  road.addColorStop(1, 'rgba(8,10,14,0.96)');
+  ctx.fillStyle = road;
   ctx.fillRect(0, roadTop, w, h - roadTop);
 
   const camMeters = player.distanceM;

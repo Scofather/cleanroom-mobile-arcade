@@ -457,3 +457,28 @@ button { font-family: inherit; touch-action: manipulation; cursor: pointer; bord
   .skill-btn { width: 46px; height: 46px; }
   .btn-primary-atk { width: 60px; height: 60px; }
 }
+
+/* v1.1 visual polish */
+html, body {
+  background: radial-gradient(ellipse at top, rgba(120,20,10,0.35), rgba(5,4,6,0.96) 70%), url('img/floor.jpg') center / 420px repeat #07050a;
+}
+.card, .panel, section, header {
+  background: linear-gradient(160deg, rgba(40,24,22,0.78), rgba(10,8,10,0.88));
+  border: 1px solid rgba(251,146,60,0.3);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,200,150,0.08), 0 0 18px rgba(220,60,20,0.12);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+button { transition: transform .08s ease, box-shadow .2s ease; }
+button:active { transform: scale(0.96); }
+.btn-primary, .btn-action {
+  background: linear-gradient(180deg, #f97316, #b91c1c);
+  color: #fff7ed;
+  border: 0;
+  border-radius: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(220,60,20,0.5), inset 0 1px 0 rgba(255,255,255,0.3);
+}
+h1, h2, h3 { text-shadow: 0 2px 8px rgba(0,0,0,0.7); }
+canvas { border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.7), 0 0 0 1px rgba(251,146,60,0.35), 0 0 26px rgba(220,60,20,0.25); }

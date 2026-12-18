@@ -1365,6 +1365,9 @@ function screenToWorld(sx, sy, camX, camY, w, h) {
 const PILLARS = [{ x: -5, y: -5 }, { x: 5, y: -5 }, { x: -5, y: 5 }, { x: 5, y: 5 }];
 const slashVfx = [];
 
+const floorImg = typeof Image !== 'undefined' ? new Image() : null;
+if (floorImg) floorImg.src = 'img/floor.jpg';
+
 function renderDungeon() {
   const canvas = document.getElementById('arpg-canvas');
   if (!canvas) return;
@@ -1388,6 +1391,13 @@ function renderDungeon() {
   const minY = Math.max(-ARENA_HALF_SIZE, Math.floor(camY - 10));
   const maxY = Math.min(ARENA_HALF_SIZE - 1, Math.ceil(camY + 10));
 
+  const floorReady = floorImg && floorImg.complete && floorImg.naturalWidth;
+  let floorPat = null;
+  if (floorReady) {
+    floorPat = ctx.createPattern(floorImg, 'repeat');
+    const o = isoProject(0, 0, camX, camY, w, h);
+    if (floorPat.setTransform) floorPat.setTransform(new DOMMatrix().translate(o.sx, o.sy).scale(0.35));
+  }
   for (let gx = minX; gx <= maxX; gx++) {
     for (let gy = minY; gy <= maxY; gy++) {
       const p0 = isoProject(gx, gy, camX, camY, w, h);
@@ -1397,8 +1407,9 @@ function renderDungeon() {
       ctx.beginPath();
       ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.lineTo(p3.sx, p3.sy);
       ctx.closePath();
-      ctx.fillStyle = Math.abs(gx + gy) % 2 === 0 ? '#151b26' : '#111620';
+      ctx.fillStyle = floorPat || (Math.abs(gx + gy) % 2 === 0 ? '#151b26' : '#111620');
       ctx.fill();
+      if (floorPat) { ctx.fillStyle = Math.abs(gx + gy) % 2 === 0 ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.38)'; ctx.fill(); }
       ctx.strokeStyle = 'rgba(148,163,184,0.08)';
       ctx.lineWidth = 1;
       ctx.stroke();
