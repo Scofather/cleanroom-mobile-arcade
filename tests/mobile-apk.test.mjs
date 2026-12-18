@@ -23,8 +23,16 @@ import {
   serializeGarageSave,
   hydrateGarageSave,
   serializeArpgSave,
-  hydrateArpgSave
+  hydrateArpgSave,
+  serializeSurvivorSave,
+  hydrateSurvivorSave
 } from '../src/save-storage.mjs';
+import {
+  createInitialSurvivorMeta,
+  selectPrimaryWeapon,
+  purchaseArmoryUpgrade,
+  recordRunSummary
+} from '../src/survivor-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_TOOLS = '/opt/android-sdk/build-tools/35.0.0';
@@ -103,6 +111,31 @@ test('ARPG save serialization round-trips all 3 classes, gear essences, gem rank
   assert.ok(fallback.profiles.gravewarden);
 });
 
+test('Survivor meta save serialization round-trips gold, blueprints, selectedWeaponId, armoryRanks, and rejects corrupt JSON safely', () => {
+  let meta = createInitialSurvivorMeta();
+  meta = selectPrimaryWeapon(meta, 'revolver').meta;
+  meta = purchaseArmoryUpgrade(meta, 'atk').meta;
+  meta = recordRunSummary(meta, { runStatus: 'victory', chapter: 1, chapterTime: 360, kills: 145, goldEarned: 320, blueprintsEarned: 3 });
+
+  const json = serializeSurvivorSave(meta);
+  const restored = hydrateSurvivorSave(json);
+
+  assert.equal(restored.selectedWeaponId, 'revolver');
+  assert.equal(restored.armoryRanks.atk, 1);
+  assert.equal(restored.highestChapterUnlocked, 2);
+  assert.equal(restored.victories, 1);
+  assert.equal(restored.totalKills, 145);
+  assert.equal(restored.gold, meta.gold);
+  assert.equal(restored.blueprints, meta.blueprints);
+
+  for (const bad of [null, '', '{bad', '{"gold":-50}']) {
+    const fb = hydrateSurvivorSave(bad);
+    assert.equal(fb.selectedWeaponId, 'shotgun');
+    assert.equal(fb.gold, 400);
+    assert.equal(fb.highestChapterUnlocked, 1);
+  }
+});
+
 function extractCssClassSelectors(cssText) {
   const classes = new Set();
   for (const m of cssText.matchAll(/\.([a-zA-Z_][a-zA-Z0-9_-]*)/g)) {
@@ -126,7 +159,7 @@ function extractHtmlClasses(text) {
 
 test('offline APK web assets contain zero external URLs, zero purple tokens, and full CSS class coverage', () => {
   const hookOnly = new Set(['nav-tab', 'cam-btn', 'cls-btn', 'skill-btn']);
-  for (const app of ['apexshift', 'abyssalrift']) {
+  for (const app of ['apexshift', 'abyssalrift', 'outbreakprotocol']) {
     const assetDir = path.join(ROOT, 'android', app, 'assets');
     const html = fs.readFileSync(path.join(assetDir, 'index.html'), 'utf8');
     const css = fs.readFileSync(path.join(assetDir, 'mobile.css'), 'utf8');
@@ -147,10 +180,11 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
   }
 });
 
-test('both signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
+test('all three signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
   const apks = [
-    path.join(ROOT, 'apks', 'ApexShift-v1.2.0-release.apk'),
-    path.join(ROOT, 'apks', 'AbyssalRift-v1.2.0-release.apk')
+    path.join(ROOT, 'apks', 'ApexShift-v1.3.0-release.apk'),
+    path.join(ROOT, 'apks', 'AbyssalRift-v1.3.0-release.apk'),
+    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.3.0-release.apk')
   ];
 
   for (const apkPath of apks) {

@@ -18,12 +18,18 @@ function stripEsmModuleSyntax(source) {
     .trim();
 }
 
+const ENGINE_UI_MAP = {
+  apexshift: { engine: 'drag-engine.mjs', ui: 'mobile-apex-ui.mjs' },
+  abyssalrift: { engine: 'arpg-engine.mjs', ui: 'mobile-arpg-ui.mjs' },
+  outbreakprotocol: { engine: 'survivor-engine.mjs', ui: 'mobile-survivor-ui.mjs' }
+};
+
 function bundleAppJs(appKey) {
+  const map = ENGINE_UI_MAP[appKey];
+  if (!map) throw new Error(`Unknown appKey: ${appKey}`);
   const saveSrc = stripEsmModuleSyntax(fs.readFileSync(path.join(ROOT, 'src', 'save-storage.mjs'), 'utf8'));
-  const engineFile = appKey === 'apexshift' ? 'drag-engine.mjs' : 'arpg-engine.mjs';
-  const uiFile = appKey === 'apexshift' ? 'mobile-apex-ui.mjs' : 'mobile-arpg-ui.mjs';
-  const engineSrc = stripEsmModuleSyntax(fs.readFileSync(path.join(ROOT, 'src', engineFile), 'utf8'));
-  const uiSrc = stripEsmModuleSyntax(fs.readFileSync(path.join(ROOT, 'src', uiFile), 'utf8'));
+  const engineSrc = stripEsmModuleSyntax(fs.readFileSync(path.join(ROOT, 'src', map.engine), 'utf8'));
+  const uiSrc = stripEsmModuleSyntax(fs.readFileSync(path.join(ROOT, 'src', map.ui), 'utf8'));
 
   const bundled = [
     '(function () {',
@@ -50,7 +56,7 @@ function ensureKeystore() {
     '-alias', 'cleanroom',
     '-keyalg', 'RSA',
     '-keysize', '2048',
-    '-validity', '1.2.0',
+    '-validity', '10000',
     '-storepass', 'cleanroom2026',
     '-keypass', 'cleanroom2026',
     '-dname', 'CN=Cleanroom Arcade, OU=Mobile, O=Cleanroom Arcade, L=San Francisco, ST=CA, C=US'
@@ -104,8 +110,8 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
     '--java', genDir,
     '--min-sdk-version', '26',
     '--target-sdk-version', '35',
-    '--version-code', '102',
-    '--version-name', '1.2.0',
+    '--version-code', '103',
+    '--version-name', '1.3.0',
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -180,13 +186,18 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
 ensureKeystore();
 const out1 = buildApk({
   appKey: 'apexshift',
-  apkFileName: 'ApexShift-v1.2.0-release.apk',
+  apkFileName: 'ApexShift-v1.3.0-release.apk',
   homeCopyName: 'ApexShift.apk'
 });
 const out2 = buildApk({
   appKey: 'abyssalrift',
-  apkFileName: 'AbyssalRift-v1.2.0-release.apk',
+  apkFileName: 'AbyssalRift-v1.3.0-release.apk',
   homeCopyName: 'AbyssalRift.apk'
 });
+const out3 = buildApk({
+  appKey: 'outbreakprotocol',
+  apkFileName: 'OutbreakProtocol-v1.3.0-release.apk',
+  homeCopyName: 'OutbreakProtocol.apk'
+});
 
-console.log(JSON.stringify({ built: [out1, out2] }, null, 2));
+console.log(JSON.stringify({ built: [out1, out2, out3] }, null, 2));

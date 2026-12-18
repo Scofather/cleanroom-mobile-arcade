@@ -162,9 +162,57 @@ def render_abyssal_pixel(nx: float, ny: float, rounded: bool, bg_transparent: bo
     return col
 
 
+def render_outbreak_pixel(nx: float, ny: float, rounded: bool, bg_transparent: bool):
+    r = math.hypot(nx, ny)
+    col = (0.0, 0.0, 0.0, 0.0)
+
+    if not bg_transparent:
+        if rounded and r > 0.96:
+            return col
+        if not rounded:
+            cx = max(0.0, abs(nx) - 0.68)
+            cy = max(0.0, abs(ny) - 0.68)
+            if math.hypot(cx, cy) > 0.27:
+                return col
+        glow = max(0.0, 1.0 - r * 1.05)
+        col = (9 + 12 * glow, 13 + 32 * glow, 20 + 28 * glow, 1.0)
+        if 0.84 < r < 0.89:
+            col = blend(col, 16, 185, 129, 0.85)
+
+    scale = 0.68 if bg_transparent else 0.82
+    sx, sy = nx / scale, ny / scale
+    sr = math.hypot(sx, sy)
+
+    # Outer cyan/emerald tactical reticle ring with 4 breaks
+    ang = abs(math.atan2(sy, sx))
+    in_gap = (abs(ang) < 0.16) or (abs(ang - math.pi) < 0.16) or (abs(ang - math.pi * 0.5) < 0.16)
+    if 0.66 < sr < 0.82 and not in_gap:
+        col = blend(col, 16, 185, 129, 1.0) if sy < 0 else blend(col, 14, 165, 233, 1.0)
+
+    # Amber crosshair ticks
+    if (abs(sx) < 0.055 and 0.34 < abs(sy) < 0.90) or (abs(sy) < 0.055 and 0.34 < abs(sx) < 0.90):
+        col = blend(col, 245, 158, 11, 1.0)
+
+    # Inner diamond bio-shield core
+    core_d = abs(sx) / 0.32 + abs(sy) / 0.32
+    if 0.72 < core_d <= 1.0:
+        col = blend(col, 245, 158, 11, 0.95)
+    elif core_d <= 0.72:
+        col = blend(col, 239, 68, 68, 0.95)
+    if sr < 0.12:
+        col = blend(col, 254, 243, 199, 1.0)
+
+    return col
+
+
 def generate_icon(path: str, size: int, app: str, rounded: bool, bg_transparent: bool) -> None:
     pixels = bytearray(size * size * 4)
-    fn = render_apex_pixel if app == "apexshift" else render_abyssal_pixel
+    if app == "apexshift":
+        fn = render_apex_pixel
+    elif app == "outbreakprotocol":
+        fn = render_outbreak_pixel
+    else:
+        fn = render_abyssal_pixel
     for y in range(size):
         for x in range(size):
             ar = ag = ab = aa = 0.0
@@ -191,7 +239,7 @@ def generate_icon(path: str, size: int, app: str, rounded: bool, bg_transparent:
 
 def main() -> None:
     if len(sys.argv) != 3:
-        print("Usage: generate-icons.py <apexshift|abyssalrift> <res_dir>", file=sys.stderr)
+        print("Usage: generate-icons.py <apexshift|abyssalrift|outbreakprotocol> <res_dir>", file=sys.stderr)
         sys.exit(1)
     app, res_dir = sys.argv[1], sys.argv[2]
     densities = [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]

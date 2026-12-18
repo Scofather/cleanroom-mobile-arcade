@@ -200,3 +200,67 @@ export function hydrateArpgSave(jsonString) {
     return { activeClassId: 'vanguard', profiles: defaultProfiles };
   }
 }
+
+export function serializeSurvivorSave(meta) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  return JSON.stringify({
+    version: 1,
+    survivor: {
+      gold: Math.max(0, Math.round(Number(m.gold) || 0)),
+      blueprints: Math.max(0, Math.round(Number(m.blueprints) || 0)),
+      selectedWeaponId: typeof m.selectedWeaponId === 'string' ? m.selectedWeaponId : 'shotgun',
+      highestChapterUnlocked: Math.max(1, Math.round(Number(m.highestChapterUnlocked) || 1)),
+      armoryRanks: m.armoryRanks && typeof m.armoryRanks === 'object' ? m.armoryRanks : { atk: 0, hp: 0, speed: 0, magnet: 0 },
+      victories: Math.max(0, Math.round(Number(m.victories) || 0)),
+      runsPlayed: Math.max(0, Math.round(Number(m.runsPlayed) || 0)),
+      totalKills: Math.max(0, Math.round(Number(m.totalKills) || 0)),
+      bestSurvivalSec: Math.max(0, Math.round(Number(m.bestSurvivalSec) || 0))
+    }
+  });
+}
+
+export function hydrateSurvivorSave(jsonString) {
+  const fallback = {
+    gold: 400,
+    blueprints: 5,
+    selectedWeaponId: 'shotgun',
+    highestChapterUnlocked: 1,
+    armoryRanks: { atk: 0, hp: 0, speed: 0, magnet: 0 },
+    victories: 0,
+    runsPlayed: 0,
+    totalKills: 0,
+    bestSurvivalSec: 0
+  };
+  if (typeof jsonString !== 'string' || !jsonString.trim()) {
+    return fallback;
+  }
+  try {
+    const parsed = JSON.parse(jsonString);
+    const raw = parsed && typeof parsed === 'object' ? (parsed.survivor || parsed) : null;
+    if (!raw || typeof raw.gold !== 'number' || !Number.isFinite(raw.gold) || raw.gold < 0) {
+      return fallback;
+    }
+    const validWeapons = new Set(['shotgun', 'revolver', 'kunai', 'void_gun']);
+    const armoryCaps = { atk: 10, hp: 10, speed: 8, magnet: 8 };
+    const armoryRanks = {};
+    for (const [k, maxR] of Object.entries(armoryCaps)) {
+      const val = Number(raw.armoryRanks?.[k] ?? 0);
+      armoryRanks[k] = Number.isFinite(val) ? Math.max(0, Math.min(maxR, Math.round(val))) : 0;
+    }
+    return {
+      gold: Math.round(raw.gold),
+      blueprints: Number.isFinite(Number(raw.blueprints)) ? Math.max(0, Math.round(Number(raw.blueprints))) : 5,
+      selectedWeaponId: validWeapons.has(raw.selectedWeaponId) ? raw.selectedWeaponId : 'shotgun',
+      highestChapterUnlocked: Number.isFinite(Number(raw.highestChapterUnlocked))
+        ? Math.max(1, Math.min(4, Math.round(Number(raw.highestChapterUnlocked))))
+        : 1,
+      armoryRanks,
+      victories: Number.isFinite(Number(raw.victories)) ? Math.max(0, Math.round(Number(raw.victories))) : 0,
+      runsPlayed: Number.isFinite(Number(raw.runsPlayed)) ? Math.max(0, Math.round(Number(raw.runsPlayed))) : 0,
+      totalKills: Number.isFinite(Number(raw.totalKills)) ? Math.max(0, Math.round(Number(raw.totalKills))) : 0,
+      bestSurvivalSec: Number.isFinite(Number(raw.bestSurvivalSec)) ? Math.max(0, Math.round(Number(raw.bestSurvivalSec))) : 0
+    };
+  } catch {
+    return fallback;
+  }
+}

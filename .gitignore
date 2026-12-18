@@ -4,3 +4,4 @@ android/*/build/
 *.p12
 *.jks
 *.keystore
+apks/*.idsig
