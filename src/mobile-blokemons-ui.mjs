@@ -25,7 +25,11 @@ import {
   raidDodge,
   closeRaidBattle,
   getTrainerLevelInfo,
-  getDisplayName
+  getDisplayName,
+  BLOKEMON_BUDDY_SHARD_METERS,
+  cycleWeather,
+  transferCreature,
+  claimQuestReward
 } from './blokemons-engine.mjs';
 import {
   serializeBlokemonsSave,
@@ -128,7 +132,11 @@ function blkPersistSave(state) {
 
 function blkApplyHydrated(state, hydrated) {
   if (!hydrated || !hydrated.meta) return;
+  const keepQuests = Array.isArray(state.meta?.quests) ? state.meta.quests : [];
   state.meta = hydrated.meta;
+  if (!Array.isArray(state.meta.quests) || state.meta.quests.length === 0) {
+    state.meta.quests = keepQuests;
+  }
   if (Array.isArray(hydrated.roster) && hydrated.roster.length > 0) {
     state.roster = hydrated.roster;
     state.activeCreatureUid = hydrated.activeCreatureUid && state.roster.some((c) => c.uid === hydrated.activeCreatureUid)
@@ -166,9 +174,9 @@ function initBlokemonsApp() {
   }
   blkPersistSave(state);
 
-  // Sprite cache
+  // Sprite cache (all 8 species + trainer)
   const imgs = {};
-  for (const key of ['trainer', 'voltbox', 'mossbrick', 'hydromutt', 'kilnowl', 'ironcrane']) {
+  for (const key of ['trainer', 'voltbox', 'mossbrick', 'hydromutt', 'kilnowl', 'signalfin', 'pigeonbolt', 'subwaymole', 'ironcrane']) {
     const im = new Image();
     im.src = `img/${key}.png`;
     imgs[key] = im;
@@ -190,6 +198,7 @@ function initBlokemonsApp() {
   const glowCyan = blkPrebakeGlow('rgba(56, 189, 248, 0.65)', 128);
   const glowEmerald = blkPrebakeGlow('rgba(16, 185, 129, 0.58)', 128);
   const glowAmber = blkPrebakeGlow('rgba(245, 158, 11, 0.72)', 160);
+  const glowGold = blkPrebakeGlow('rgba(250, 204, 21, 0.85)', 148);
   const glowCool = blkPrebakeGlow('rgba(148, 163, 184, 0.28)', 112);
 
   // DOM refs
@@ -205,6 +214,8 @@ function initBlokemonsApp() {
     hudDist: blkEl('hud-dist'),
     hudCaught: blkEl('hud-caught'),
     eggPill: blkEl('egg-pill'),
+    weatherPill: blkEl('weather-pill'),
+    questDot: blkEl('quest-dot'),
     mapToast: blkEl('map-toast'),
     mapHint: blkEl('map-hint'),
     btnAudio: blkEl('btn-audio'),
@@ -689,7 +700,9 @@ function initBlokemonsApp() {
     updateHud(true);
   });
 
-  // Hub modal (Squad, Dex, Eggs, Bag)
+  let squadSort = 'cp';
+
+  // Hub modal (Squad, Dex, Eggs, Quests, Bag)
   function openHub(tab) {
     activeHubTab = tab || 'squad';
     dom.hubModal.classList.remove('is-hidden');
@@ -698,41 +711,60 @@ function initBlokemonsApp() {
 
   function renderHub() {
     dom.hubSub.textContent = `Flux: ${state.meta.flux} · Caught: ${state.meta.caughtCount} · Beacons: ${state.meta.beaconsSpun}`;
-    for (const t of ['squad', 'dex', 'eggs', 'bag']) {
+    for (const t of ['squad', 'dex', 'eggs', 'quests', 'bag']) {
       blkEl(`tab-${t}`).classList.toggle('is-active', activeHubTab === t);
     }
 
     if (activeHubTab === 'squad') {
-      const sorted = [...state.roster].sort((a, b) => b.cp - a.cp);
-      dom.hubContent.innerHTML = sorted.map((c) => {
+      const sorted = [...state.roster].sort((a, b) => {
+        if (squadSort === 'level') return b.level - a.level || b.cp - a.cp;
+        if (squadSort === 'recent') return (b.caughtAt || 0) - (a.caughtAt || 0);
+        return b.cp - a.cp;
+      });
+      const sortBar = `
+        <div class="sort-row">
+          <button type="button" class="sort-btn ${squadSort === 'cp' ? 'is-active' : ''}" data-sort="cp">Top CP</button>
+          <button type="button" class="sort-btn ${squadSort === 'level' ? 'is-active' : ''}" data-sort="level">Level</button>
+          <button type="button" class="sort-btn ${squadSort === 'recent' ? 'is-active' : ''}" data-sort="recent">Recent</button>
+        </div>`;
+      const buddyM = Math.floor(state.meta.buddyMeters || 0);
+      dom.hubContent.innerHTML = sortBar + sorted.map((c) => {
         const spec = BLOKEMON_SPECIES[c.speciesId];
         const name = getDisplayName(c);
         const shards = state.meta.shards[c.speciesId] || 0;
         const pCost = getPowerUpCost(c);
         const isChamp = c.uid === state.activeCreatureUid;
+        const gildedTag = c.shiny ? '<span class="gilded-badge">★ GILDED</span>' : '';
+        const canRelease = state.roster.length > 1;
         return `
           <div class="hub-card ${isChamp ? 'is-active' : ''}">
             <img class="hub-sprite" src="img/${spec.sprite}" alt="${name}" />
             <div class="hub-card-body">
-              <div class="hub-card-title">${name} · CP ${c.cp}</div>
+              <div class="hub-card-title">${name}${gildedTag} · CP ${c.cp}</div>
               <div class="hub-card-meta">LV ${c.level} · IV ${c.iv}/15 · ${spec.element} · Shards: ${shards}</div>
+              ${isChamp ? `<div class="buddy-progress tabular">Buddy walk: ${buddyM} / ${BLOKEMON_BUDDY_SHARD_METERS}m → +1 ${spec.name} Shard</div>` : ''}
               <div class="hub-card-actions">
-                <button type="button" class="mini-btn" data-act="champ" data-uid="${c.uid}">${isChamp ? 'Active' : 'Set Raid'}</button>
+                <button type="button" class="mini-btn" data-act="champ" data-uid="${c.uid}">${isChamp ? 'Buddy' : 'Set Buddy'}</button>
                 <button type="button" class="mini-btn mini-btn-emerald" data-act="power" data-uid="${c.uid}">Power (${pCost.flux}F)</button>
                 ${!c.evolved ? `<button type="button" class="mini-btn mini-btn-amber" data-act="evolve" data-uid="${c.uid}">Evolve (${spec.evolveShards}S)</button>` : ''}
+                ${canRelease ? `<button type="button" class="mini-btn mini-btn-danger" data-act="release" data-uid="${c.uid}">Release</button>` : ''}
               </div>
             </div>
           </div>`;
       }).join('');
     } else if (activeHubTab === 'dex') {
-      dom.hubContent.innerHTML = BLOKEMON_SPECIES_LIST.map((spec) => {
+      const unlocked = BLOKEMON_SPECIES_LIST.filter((s) => (state.meta.dexCaught[s.id] || 0) > 0).length;
+      const gildedTotal = BLOKEMON_SPECIES_LIST.reduce((acc, s) => acc + (state.meta.dexGilded?.[s.id] || 0), 0);
+      const summary = `<div class="dex-summary tabular">Bloké-Dex: ${unlocked} / ${BLOKEMON_SPECIES_LIST.length} Species Caught · ★ ${gildedTotal} Gilded</div>`;
+      dom.hubContent.innerHTML = summary + BLOKEMON_SPECIES_LIST.map((spec) => {
         const caught = state.meta.dexCaught[spec.id] || 0;
         const seen = state.meta.dexSeen[spec.id] || 0;
+        const gilded = state.meta.dexGilded?.[spec.id] || 0;
         return `
           <div class="hub-card">
             <img class="hub-sprite ${caught > 0 ? '' : 'is-locked'}" src="img/${spec.sprite}" alt="${spec.name}" />
             <div class="hub-card-body">
-              <div class="hub-card-title">${caught > 0 ? spec.name : '???'} → ${spec.evolvedName}</div>
+              <div class="hub-card-title">${caught > 0 ? spec.name : '???'} → ${spec.evolvedName}${gilded > 0 ? '<span class="gilded-badge">★</span>' : ''}</div>
               <div class="hub-card-meta">${spec.element} · Seen: ${seen} · Caught: ${caught} · Shards: ${state.meta.shards[spec.id] || 0}</div>
               <div class="hub-card-meta">${spec.bio}</div>
             </div>
@@ -757,6 +789,23 @@ function initBlokemonsApp() {
             </div>`;
         }).join('');
       }
+    } else if (activeHubTab === 'quests') {
+      const quests = Array.isArray(state.meta.quests) ? state.meta.quests : [];
+      dom.hubContent.innerHTML = quests.map((q) => {
+        const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
+        const done = q.progress >= q.target;
+        const orbReward = Object.entries(q.rewardOrbs || {}).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' ');
+        const berryReward = Object.entries(q.rewardBerries || {}).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' ');
+        return `
+          <div class="hub-card ${done ? 'is-active' : ''}">
+            <div class="hub-card-body">
+              <div class="hub-card-title">${q.label}</div>
+              <div class="hub-card-meta tabular">${Math.floor(q.progress)} / ${q.target} · Reward: +${q.rewardFlux}F ${orbReward} ${berryReward}</div>
+              <div class="progress-mini"><div class="progress-mini-fill" style="width:${pct}%"></div></div>
+              ${done ? `<div class="hub-card-actions"><button type="button" class="mini-btn mini-btn-amber" data-act="claim-quest" data-quest="${q.id}">Claim Reward</button></div>` : ''}
+            </div>
+          </div>`;
+      }).join('');
     } else {
       dom.hubContent.innerHTML = `
         <div class="bag-grid">
@@ -780,6 +829,13 @@ function initBlokemonsApp() {
   }
 
   dom.hubContent.addEventListener('click', (e) => {
+    const sortBtn = e.target.closest('button[data-sort]');
+    if (sortBtn) {
+      squadSort = sortBtn.dataset.sort;
+      blkBridgeHaptic('light');
+      renderHub();
+      return;
+    }
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
@@ -811,6 +867,30 @@ function initBlokemonsApp() {
       } else {
         showMapToast(r.error);
       }
+    } else if (act === 'release') {
+      const r = transferCreature(state, uid);
+      if (r.ok) {
+        blkBridgeHaptic('light');
+        blkAudio.tone(360, 0.12, 'triangle', 0.07, -120);
+        showMapToast(`Released: +${r.fluxGain} Flux · +${r.shardGain} Shards`);
+        blkPersistSave(state);
+        updateHud(true);
+        renderHub();
+      } else {
+        showMapToast(r.error);
+      }
+    } else if (act === 'claim-quest') {
+      const r = claimQuestReward(state, btn.dataset.quest);
+      if (r.ok) {
+        blkBridgeHaptic('double');
+        blkAudio.tone(620, 0.2, 'triangle', 0.09, 260);
+        showMapToast(`Claimed! +${r.rewardFlux} Flux · +${r.rewardXp} XP`);
+        blkPersistSave(state);
+        updateHud(true);
+        renderHub();
+      } else {
+        showMapToast(r.error);
+      }
     } else if (act === 'incubate') {
       incubateEgg(state, btn.dataset.egg);
       blkBridgeHaptic('light');
@@ -819,7 +899,7 @@ function initBlokemonsApp() {
     }
   });
 
-  for (const t of ['squad', 'dex', 'eggs', 'bag']) {
+  for (const t of ['squad', 'dex', 'eggs', 'quests', 'bag']) {
     blkEl(`tab-${t}`).addEventListener('click', () => {
       activeHubTab = t;
       renderHub();
@@ -827,8 +907,15 @@ function initBlokemonsApp() {
   }
   blkEl('btn-open-dex').addEventListener('click', () => openHub('squad'));
   blkEl('btn-open-eggs').addEventListener('click', () => openHub('eggs'));
+  blkEl('btn-open-quests').addEventListener('click', () => openHub('quests'));
   blkEl('btn-open-bag').addEventListener('click', () => openHub('bag'));
   blkEl('btn-open-raid').addEventListener('click', openRaid);
+  dom.weatherPill.addEventListener('click', () => {
+    const w = cycleWeather(state);
+    blkBridgeHaptic('light');
+    showMapToast(`${w.label}: Boosts ${w.boostedElements.join(' / ')} (+10% CP, +25% Flux)`, 2.8);
+    updateHud(true);
+  });
   blkEl('btn-close-hub').addEventListener('click', () => {
     dom.hubModal.classList.add('is-hidden');
     updateHud(true);
@@ -970,7 +1057,10 @@ function initBlokemonsApp() {
     const lv = getTrainerLevelInfo(state.meta.xp);
     const activeEgg = state.eggs.find((e) => e.id === state.incubatorEggId);
     const eggTxt = activeEgg ? `EGG ${Math.floor(activeEgg.progressMeters)} / ${activeEgg.targetMeters}m` : 'NO EGG';
-    const key = `${lv.level}|${Math.round(lv.progress * 100)}|${state.meta.flux}|${Math.floor(state.meta.distanceMeters)}|${state.meta.caughtCount}|${eggTxt}`;
+    const w = state.weather || { short: 'DUSK', boostedElements: ['Brick', 'Steel'] };
+    const weatherTxt = `${w.short} · ${w.boostedElements.join('/')}`;
+    const questReady = Array.isArray(state.meta.quests) && state.meta.quests.some((q) => q.progress >= q.target);
+    const key = `${lv.level}|${Math.round(lv.progress * 100)}|${state.meta.flux}|${Math.floor(state.meta.distanceMeters)}|${state.meta.caughtCount}|${eggTxt}|${weatherTxt}|${questReady}`;
     if (!force && key === lastHudKey) return;
     lastHudKey = key;
     dom.xpFill.style.width = `${Math.round(lv.progress * 100)}%`;
@@ -979,6 +1069,8 @@ function initBlokemonsApp() {
     dom.hudDist.textContent = `${Math.floor(state.meta.distanceMeters)}m`;
     dom.hudCaught.textContent = `${state.meta.caughtCount} CAUGHT`;
     dom.eggPill.textContent = eggTxt;
+    if (dom.weatherPill) dom.weatherPill.textContent = weatherTxt;
+    if (dom.questDot) dom.questDot.classList.toggle('is-hidden', !questReady);
   }
 
   function drawMap(alpha, t) {
@@ -1083,7 +1175,8 @@ function initBlokemonsApp() {
       if (sx < -60 || sx > w + 60 || sy < -60 || sy > h + 60) continue;
       const spec = BLOKEMON_SPECIES[sp.speciesId];
       const inRange = Math.hypot(sp.x - tx, sp.y - ty) <= BLOKEMON_INTERACT_RANGE + 1.0;
-      mapCtx.drawImage(inRange ? glowEmerald : glowCool, sx - 36, sy - 36, 72, 72);
+      const halo = sp.shiny ? glowGold : (inRange ? glowEmerald : glowCool);
+      mapCtx.drawImage(halo, sx - 38, sy - 38, 76, 76);
       const im = imgs[sp.speciesId];
       const bob = Math.sin(t * 3.4 + sp.bobPhase) * 3.5;
       if (im && im.complete && im.naturalWidth > 0) {
@@ -1091,7 +1184,35 @@ function initBlokemonsApp() {
         const iw = ih * (im.naturalWidth / im.naturalHeight);
         mapCtx.drawImage(im, sx - iw / 2, sy - ih + 16 + bob, iw, ih);
       }
-      drawMapLabel(`${spec.name} · ${sp.cp}`, sx, sy + 28, inRange ? '#a7f3d0' : '#cbd5e1', inRange ? 'rgba(16,185,129,0.55)' : 'rgba(148,163,184,0.3)');
+      const prefix = sp.shiny ? '★ ' : (sp.weatherBoosted ? '⚡' : '');
+      const lCol = sp.shiny ? '#fef08a' : (inRange ? '#a7f3d0' : '#cbd5e1');
+      const lBor = sp.shiny ? 'rgba(250,204,21,0.85)' : (inRange ? 'rgba(16,185,129,0.55)' : 'rgba(148,163,184,0.3)');
+      drawMapLabel(`${prefix}${spec.name} · ${sp.cp}`, sx, sy + 28, lCol, lBor);
+    }
+
+    // Draw Buddy Walk Partner trailing behind trainer
+    const buddyCreature = state.roster.find((c) => c.uid === state.activeCreatureUid);
+    if (buddyCreature && state.buddy) {
+      const bImg = imgs[buddyCreature.speciesId];
+      const bsx = toScreenX(state.buddy.x);
+      const bsy = toScreenY(state.buddy.y);
+      const bbob = Math.sin(state.buddy.bobPhase) * 3;
+      if (buddyCreature.shiny) {
+        mapCtx.drawImage(glowGold, bsx - 30, bsy - 30, 60, 60);
+      }
+      mapCtx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      mapCtx.beginPath();
+      mapCtx.ellipse(bsx, bsy + 14, 13, 5.5, 0, 0, Math.PI * 2);
+      mapCtx.fill();
+      if (bImg && bImg.complete && bImg.naturalWidth > 0) {
+        const bh = 44;
+        const bw = bh * (bImg.naturalWidth / bImg.naturalHeight);
+        mapCtx.save();
+        mapCtx.translate(bsx, bsy + 14 + bbob);
+        mapCtx.scale(state.buddy.facing || 1, 1);
+        mapCtx.drawImage(bImg, -bw / 2, -bh, bw, bh);
+        mapCtx.restore();
+      }
     }
 
     // Draw Trainer
@@ -1110,6 +1231,31 @@ function initBlokemonsApp() {
       mapCtx.scale(state.trainer.facing, 1);
       mapCtx.drawImage(tr, -tw / 2, -th, tw, th);
       mapCtx.restore();
+    }
+
+    // Lightweight weather atmosphere overlay (rain / storm / heat)
+    const wid = state.weather?.id || 'clear';
+    if (wid === 'rain' || wid === 'storm') {
+      mapCtx.strokeStyle = wid === 'storm' ? 'rgba(34, 211, 238, 0.34)' : 'rgba(56, 189, 248, 0.28)';
+      mapCtx.lineWidth = wid === 'storm' ? 1.6 : 1.2;
+      mapCtx.beginPath();
+      const count = wid === 'storm' ? 32 : 22;
+      for (let i = 0; i < count; i++) {
+        const px = ((i * 73 + t * 210) % (w + 60)) - 30;
+        const py = ((i * 137 + t * 520) % (h + 60)) - 30;
+        mapCtx.moveTo(px, py);
+        mapCtx.lineTo(px - 8, py + 20);
+      }
+      mapCtx.stroke();
+    } else if (wid === 'heat') {
+      mapCtx.fillStyle = 'rgba(251, 146, 60, 0.45)';
+      for (let i = 0; i < 18; i++) {
+        const px = ((i * 89 + Math.sin(t + i) * 24) % w + w) % w;
+        const py = h - (((i * 67 + t * 58) % h + h) % h);
+        mapCtx.beginPath();
+        mapCtx.arc(px, py, 2.2, 0, Math.PI * 2);
+        mapCtx.fill();
+      }
     }
 
     // Draw pooled burst particles
@@ -1178,6 +1324,9 @@ function initBlokemonsApp() {
     const spec = BLOKEMON_SPECIES[enc.speciesId];
     const im = imgs[enc.speciesId];
     const showCreature = enc.phase === 'aim' || enc.phase === 'throwing';
+    if (showCreature && enc.shiny) {
+      encCtx.drawImage(glowGold, cx - 108, cy - 108, 216, 216);
+    }
     if (showCreature && im && im.complete && im.naturalWidth > 0) {
       const bob = Math.sin(enc.bobPhase) * 6;
       const scale = enc.phase === 'throwing' && enc.throwTimer > 0.35 ? Math.max(0.2, 1 - (enc.throwTimer - 0.35) * 3.5) : 1;
@@ -1281,11 +1430,14 @@ function initBlokemonsApp() {
   window.__BLOKEMONS_STATE__ = () => ({
     mapTime: state.mapTime,
     trainer: { ...state.trainer },
+    buddy: { ...state.buddy },
+    weather: state.weather ? { id: state.weather.id, label: state.weather.label, boosted: state.weather.boostedElements } : null,
     meta: { ...state.meta },
     wildCount: state.wildSpawns.length,
     beaconCount: state.beacons.length,
     rosterCount: state.roster.length,
     eggCount: state.eggs.length,
+    questReadyCount: Array.isArray(state.meta.quests) ? state.meta.quests.filter((q) => q.progress >= q.target).length : 0,
     hasEncounter: Boolean(state.encounter),
     encounterPhase: state.encounter?.phase || null,
     hasRaid: Boolean(state.raid),
@@ -1344,14 +1496,23 @@ function initBlokemonsApp() {
     camX += (state.trainer.x - camX) * camLerp;
     camY += (state.trainer.y - camY) * camLerp;
 
-    // Notify on Egg hatch event
-    if (state.lastEvent && state.lastEvent.type === 'egg_hatch' && state.lastEvent.at !== lastEventSeenAt) {
-      lastEventSeenAt = state.lastEvent.at;
-      blkBridgeHaptic('double');
-      blkAudio.tone(660, 0.22, 'triangle', 0.1, 280);
-      emitMapBurst(state.trainer.x, state.trainer.y, '#34d399', 20);
-      showMapToast(`Egg hatched: ${state.lastEvent.name} (CP ${state.lastEvent.cp})!`, 4.0);
-      blkPersistSave(state);
+    // Notify on Egg hatch or Buddy Shard event
+    if (state.lastEvent && state.lastEvent.at !== lastEventSeenAt) {
+      if (state.lastEvent.type === 'egg_hatch') {
+        lastEventSeenAt = state.lastEvent.at;
+        blkBridgeHaptic('double');
+        blkAudio.tone(660, 0.22, 'triangle', 0.1, 280);
+        emitMapBurst(state.trainer.x, state.trainer.y, state.lastEvent.shiny ? '#facc15' : '#34d399', 20);
+        showMapToast(`${state.lastEvent.shiny ? '★ GILDED ' : ''}Egg hatched: ${state.lastEvent.name} (CP ${state.lastEvent.cp})!`, 4.0);
+        blkPersistSave(state);
+      } else if (state.lastEvent.type === 'buddy_shard') {
+        lastEventSeenAt = state.lastEvent.at;
+        blkBridgeHaptic('medium');
+        blkAudio.tone(580, 0.16, 'sine', 0.08, 220);
+        emitMapBurst(state.buddy.x, state.buddy.y, '#38bdf8', 12);
+        showMapToast(`Buddy ${state.lastEvent.name} found +1 Core Shard!`, 3.2);
+        blkPersistSave(state);
+      }
     }
 
     // Periodic autosave while roaming

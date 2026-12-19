@@ -22,7 +22,11 @@ import {
   raidQuickAttack,
   raidChargeAttack,
   raidDodge,
-  getTrainerLevelInfo
+  getTrainerLevelInfo,
+  WEATHER_TYPES,
+  cycleWeather,
+  transferCreature,
+  claimQuestReward
 } from '../src/blokemons-engine.mjs';
 import {
   serializeBlokemonsSave,
@@ -230,3 +234,93 @@ test('Blokemons save serialization round-trips roster, eggs, currencies, and rej
     assert.equal(typeof res.error, 'string');
   }
 });
+
+test('v1.6.0 adds 3 new illustrated species (8 total) with clean-room names', () => {
+  assert.equal(Object.keys(BLOKEMON_SPECIES).length, 8);
+  assert.equal(BLOKEMON_SPECIES.signalfin.name, 'Signalfin');
+  assert.equal(BLOKEMON_SPECIES.signalfin.evolvedName, 'Beacondrift');
+  assert.equal(BLOKEMON_SPECIES.pigeonbolt.name, 'Pigeonbolt');
+  assert.equal(BLOKEMON_SPECIES.pigeonbolt.evolvedName, 'Stormwing');
+  assert.equal(BLOKEMON_SPECIES.subwaymole.name, 'Subwaymole');
+  assert.equal(BLOKEMON_SPECIES.subwaymole.evolvedName, 'Tunnelbore');
+  for (const id of ['signalfin', 'pigeonbolt', 'subwaymole']) {
+    assert.equal(FORBIDDEN_IP_RE.test(BLOKEMON_SPECIES[id].name), false);
+    assert.equal(FORBIDDEN_IP_RE.test(BLOKEMON_SPECIES[id].evolvedName), false);
+  }
+});
+
+test('Weather cycle rotates deterministically and grants boosted elements', () => {
+  const state = createBlokemonsState({ seed: 12 });
+  assert.ok(WEATHER_TYPES[state.weather.id], 'Initial weather must be valid');
+  const startId = state.weather.id;
+  const next = cycleWeather(state);
+  assert.notEqual(next.id, startId, 'Weather should rotate to a new condition');
+  assert.ok(Array.isArray(next.boostedElements) && next.boostedElements.length >= 1);
+});
+
+test('Buddy walk earns Core Shards after 180m walked and tracks trail smoothly', () => {
+  const state = createBlokemonsState({ seed: 88 });
+  const champ = state.roster.find((c) => c.uid === state.activeCreatureUid);
+  const shardsBefore = state.meta.shards[champ.speciesId] || 0;
+  state.meta.buddyMeters = 150;
+  for (let i = 0; i < 60; i++) {
+    stepBlokemonsMap(state, 1 / 60, { dx: 1, dy: 0 });
+  }
+  assert.ok((state.meta.shards[champ.speciesId] || 0) >= shardsBefore + 1, 'Walking buddy should award a Core Shard');
+  assert.ok(state.buddy.x !== 0 || state.buddy.y !== 0, 'Buddy position should trail trainer');
+});
+
+test('Transferring a duplicate grants Flux + Core Shards and protects the last remaining Blokemon', () => {
+  const state = createBlokemonsState({ seed: 31 });
+  assert.equal(transferCreature(state, state.roster[0].uid).ok, false, 'Cannot transfer final Blokemon');
+
+  // Catch a second creature by hatching starter egg quickly
+  state.eggs[0].targetMeters = 1;
+  stepBlokemonsMap(state, 0.2, { dx: 1, dy: 0 });
+  assert.ok(state.roster.length >= 2);
+
+  const victim = state.roster[1];
+  const sp = victim.speciesId;
+  const fluxBefore = state.meta.flux;
+  const shardsBefore = state.meta.shards[sp] || 0;
+  const res = transferCreature(state, victim.uid);
+  assert.equal(res.ok, true);
+  assert.equal(state.meta.flux, fluxBefore + 50);
+  assert.equal(state.meta.shards[sp], shardsBefore + 3);
+});
+
+test('Field Research Quests track progress, award rewards on claim, and migrate v1.5.0 saves cleanly', () => {
+  const state = createBlokemonsState({ seed: 64 });
+  assert.equal(state.meta.quests.length, 3, 'Should initialize 3 field contracts');
+
+  const q = state.meta.quests[0];
+  q.progress = q.target;
+  const fluxBefore = state.meta.flux;
+  const claim = claimQuestReward(state, q.id);
+  assert.equal(claim.ok, true);
+  assert.ok(state.meta.flux > fluxBefore || state.meta.orbs.apex > 2 || state.meta.berries.gold > 2);
+
+  // Shiny / Gilded creature persistence & v1.5.0 backward compat
+  state.roster[0].shiny = true;
+  state.meta.dexGilded = { voltbox: 1 };
+  const json = serializeBlokemonsSave(state);
+  const restored = hydrateBlokemonsSave(json);
+  assert.equal(restored.roster[0].shiny, true);
+  assert.equal(restored.meta.dexGilded.voltbox, 1);
+
+  // Legacy v1.5.0 payload missing shiny/quests/buddyMeters hydrates cleanly
+  const legacy = JSON.stringify({
+    version: 1,
+    blokemons: {
+      meta: { xp: 100, flux: 777, distanceMeters: 50, caughtCount: 1, beaconsSpun: 1, raidsWon: 0, raidTier: 1, orbs: { basic: 10, ultra: 2, apex: 0 }, berries: { sweet: 1, gold: 0 }, shards: { voltbox: 5 }, dexSeen: { voltbox: 1 }, dexCaught: { voltbox: 1 } },
+      roster: [{ uid: 'old_1', speciesId: 'voltbox', level: 2, iv: 10, evolved: false }],
+      eggs: []
+    }
+  });
+  const migrated = hydrateBlokemonsSave(legacy);
+  assert.equal(migrated.meta.flux, 777);
+  assert.equal(migrated.roster[0].shiny, false);
+  assert.equal(migrated.meta.shards.signalfin, 0);
+  assert.equal(migrated.meta.buddyMeters, 0);
+});
+

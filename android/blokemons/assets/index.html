@@ -37,6 +37,7 @@
       <canvas id="map-canvas"></canvas>
 
       <div id="egg-pill" class="egg-pill tabular">EGG 0 / 250m</div>
+      <button id="weather-pill" type="button" class="weather-pill">DUSK · BRICK/STEEL</button>
       <div id="map-toast" class="map-toast is-hidden"></div>
       <div id="map-hint" class="map-hint">Drag to roam · Tap creatures, Beacons, or Crane Tower</div>
 
@@ -52,6 +53,11 @@
         <button id="btn-open-raid" type="button" class="dock-btn dock-btn-raid">
           <span class="dock-icon">RAID</span>
           <span class="dock-label">Tower</span>
+        </button>
+        <button id="btn-open-quests" type="button" class="dock-btn">
+          <span id="quest-dot" class="quest-ready-dot is-hidden"></span>
+          <span class="dock-icon">TASKS</span>
+          <span class="dock-label">Quests</span>
         </button>
         <button id="btn-open-bag" type="button" class="dock-btn">
           <span class="dock-icon">BAG</span>
@@ -160,10 +166,11 @@
         <button id="btn-close-hub" type="button" class="btn-ghost">Close</button>
       </div>
 
-      <div class="hub-tabs">
+      <div class="hub-tabs hub-tabs-5">
         <button id="tab-squad" type="button" class="tab-btn is-active">Squad</button>
         <button id="tab-dex" type="button" class="tab-btn">Dex</button>
         <button id="tab-eggs" type="button" class="tab-btn">Eggs</button>
+        <button id="tab-quests" type="button" class="tab-btn">Quests</button>
         <button id="tab-bag" type="button" class="tab-btn">Bag</button>
       </div>
 

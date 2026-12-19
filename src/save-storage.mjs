@@ -302,6 +302,7 @@ export function serializeBlokemonsSave(state) {
         xp: Math.max(0, Math.round(Number(m.xp) || 0)),
         flux: Math.max(0, Math.round(Number(m.flux) || 0)),
         distanceMeters: Math.max(0, Math.round(Number(m.distanceMeters) || 0)),
+        buddyMeters: Math.max(0, Math.round(Number(m.buddyMeters) || 0)),
         caughtCount: Math.max(0, Math.round(Number(m.caughtCount) || 0)),
         beaconsSpun: Math.max(0, Math.round(Number(m.beaconsSpun) || 0)),
         raidsWon: Math.max(0, Math.round(Number(m.raidsWon) || 0)),
@@ -317,7 +318,9 @@ export function serializeBlokemonsSave(state) {
         },
         shards: m.shards && typeof m.shards === 'object' ? m.shards : {},
         dexSeen: m.dexSeen && typeof m.dexSeen === 'object' ? m.dexSeen : {},
-        dexCaught: m.dexCaught && typeof m.dexCaught === 'object' ? m.dexCaught : {}
+        dexCaught: m.dexCaught && typeof m.dexCaught === 'object' ? m.dexCaught : {},
+        dexGilded: m.dexGilded && typeof m.dexGilded === 'object' ? m.dexGilded : {},
+        quests: Array.isArray(m.quests) ? m.quests.slice(0, 3) : []
       },
       activeCreatureUid: typeof s.activeCreatureUid === 'string' ? s.activeCreatureUid : null,
       incubatorEggId: typeof s.incubatorEggId === 'string' ? s.incubatorEggId : null,
@@ -332,6 +335,9 @@ const BLK_SPECIES_FALLBACK = {
   mossbrick: { baseCp: 360, baseHp: 108, baseAtk: 15 },
   hydromutt: { baseCp: 345, baseHp: 94, baseAtk: 17 },
   kilnowl: { baseCp: 410, baseHp: 88, baseAtk: 21 },
+  signalfin: { baseCp: 390, baseHp: 92, baseAtk: 19 },
+  pigeonbolt: { baseCp: 375, baseHp: 84, baseAtk: 20 },
+  subwaymole: { baseCp: 445, baseHp: 118, baseAtk: 22 },
   ironcrane: { baseCp: 690, baseHp: 148, baseAtk: 28 }
 };
 
@@ -343,6 +349,7 @@ function blkSanitizeCreature(item, idx) {
   const level = Math.max(1, Math.min(40, Math.round(Number(item.level) || 1)));
   const iv = Math.max(1, Math.min(15, Math.round(Number(item.iv) || 10)));
   const evolved = Boolean(item.evolved);
+  const shiny = Boolean(item.shiny);
   const evoMult = evolved ? 1.48 : 1.0;
   const scale = 1 + (level - 1) * 0.11 + iv * 0.018;
   return {
@@ -351,6 +358,7 @@ function blkSanitizeCreature(item, idx) {
     level,
     iv,
     evolved,
+    shiny,
     cp: Math.round(spec.baseCp * scale * evoMult),
     maxHp: Math.round(spec.baseHp * (1 + (level - 1) * 0.08 + iv * 0.012) * (evolved ? 1.28 : 1.0)),
     atk: Math.round(spec.baseAtk * (1 + (level - 1) * 0.09 + iv * 0.015) * (evolved ? 1.32 : 1.0)),
@@ -360,19 +368,23 @@ function blkSanitizeCreature(item, idx) {
 
 export function hydrateBlokemonsSave(jsonString) {
   const validSpecies = Object.keys(BLK_SPECIES_FALLBACK);
+  const makeZeros = () => Object.fromEntries(validSpecies.map((k) => [k, 0]));
   const defaultMeta = {
     xp: 0,
     flux: 600,
     distanceMeters: 0,
+    buddyMeters: 0,
     caughtCount: 1,
     beaconsSpun: 0,
     raidsWon: 0,
     raidTier: 1,
     orbs: { basic: 18, ultra: 5, apex: 2 },
     berries: { sweet: 4, gold: 2 },
-    shards: { voltbox: 6, mossbrick: 4, hydromutt: 4, kilnowl: 2, ironcrane: 0 },
-    dexSeen: { voltbox: 1, mossbrick: 0, hydromutt: 0, kilnowl: 0, ironcrane: 0 },
-    dexCaught: { voltbox: 1, mossbrick: 0, hydromutt: 0, kilnowl: 0, ironcrane: 0 }
+    shards: { ...makeZeros(), voltbox: 6, mossbrick: 4, hydromutt: 4, kilnowl: 2, signalfin: 3, pigeonbolt: 3, subwaymole: 2 },
+    dexSeen: { ...makeZeros(), voltbox: 1 },
+    dexCaught: { ...makeZeros(), voltbox: 1 },
+    dexGilded: makeZeros(),
+    quests: []
   };
   const fallback = {
     meta: defaultMeta,
@@ -392,10 +404,12 @@ export function hydrateBlokemonsSave(jsonString) {
     const shards = {};
     const dexSeen = {};
     const dexCaught = {};
+    const dexGilded = {};
     for (const sp of validSpecies) {
       shards[sp] = Math.max(0, Math.round(Number(m.shards?.[sp]) || 0));
       dexSeen[sp] = Math.max(0, Math.round(Number(m.dexSeen?.[sp]) || 0));
       dexCaught[sp] = Math.max(0, Math.round(Number(m.dexCaught?.[sp]) || 0));
+      dexGilded[sp] = Math.max(0, Math.round(Number(m.dexGilded?.[sp]) || 0));
     }
     const roster = Array.isArray(raw.roster)
       ? raw.roster.map((c, i) => blkSanitizeCreature(c, i)).filter(Boolean).slice(0, 120)
@@ -411,11 +425,29 @@ export function hydrateBlokemonsSave(jsonString) {
             tier: e.tier === 'gold' ? 'gold' : 'block'
           }))
       : [];
+    const validKinds = new Set(['catch', 'beacon', 'walk', 'curve', 'power', 'raid']);
+    const quests = Array.isArray(m.quests)
+      ? m.quests
+          .filter((q) => q && typeof q === 'object' && typeof q.id === 'string' && validKinds.has(q.kind))
+          .slice(0, 3)
+          .map((q) => ({
+            id: q.id,
+            kind: q.kind,
+            label: typeof q.label === 'string' ? q.label : 'Field Contract',
+            target: Math.max(1, Math.round(Number(q.target) || 1)),
+            progress: Math.max(0, Number(q.progress) || 0),
+            rewardFlux: Math.max(0, Math.round(Number(q.rewardFlux) || 100)),
+            rewardOrbs: q.rewardOrbs && typeof q.rewardOrbs === 'object' ? q.rewardOrbs : {},
+            rewardBerries: q.rewardBerries && typeof q.rewardBerries === 'object' ? q.rewardBerries : {},
+            rewardXp: Math.max(0, Math.round(Number(q.rewardXp) || 100))
+          }))
+      : [];
     return {
       meta: {
         xp: Math.max(0, Math.round(Number(m.xp) || 0)),
         flux: Math.round(m.flux),
         distanceMeters: Math.max(0, Math.round(Number(m.distanceMeters) || 0)),
+        buddyMeters: Math.max(0, Math.round(Number(m.buddyMeters) || 0)),
         caughtCount: Math.max(0, Math.round(Number(m.caughtCount) || 0)),
         beaconsSpun: Math.max(0, Math.round(Number(m.beaconsSpun) || 0)),
         raidsWon: Math.max(0, Math.round(Number(m.raidsWon) || 0)),
@@ -431,7 +463,9 @@ export function hydrateBlokemonsSave(jsonString) {
         },
         shards,
         dexSeen,
-        dexCaught
+        dexCaught,
+        dexGilded,
+        quests
       },
       activeCreatureUid: typeof raw.activeCreatureUid === 'string' ? raw.activeCreatureUid : null,
       incubatorEggId: typeof raw.incubatorEggId === 'string' ? raw.incubatorEggId : null,

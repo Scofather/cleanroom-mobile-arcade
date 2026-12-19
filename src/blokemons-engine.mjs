@@ -1,4 +1,4 @@
-// Clean-room deterministic engine for Blokemons (Street-Map Creature Catcher)
+// Clean-room deterministic engine for Blokemons v1.6.0 (District Expansion)
 // Zero DOM dependencies; exports only `export const` / `export function` for IIFE bundling.
 
 export const BLOKEMON_SPECIES = {
@@ -74,6 +74,60 @@ export const BLOKEMON_SPECIES = {
     eggWeight: 2,
     bio: 'A rooftop masonry owl whose glowing belly stove warms twilight alleys.'
   },
+  signalfin: {
+    id: 'signalfin',
+    name: 'Signalfin',
+    evolvedName: 'Beacondrift',
+    element: 'Neon',
+    color: '#22d3ee',
+    accent: '#fbbf24',
+    sprite: 'signalfin.png',
+    baseCp: 390,
+    baseHp: 92,
+    baseAtk: 19,
+    baseCatchRate: 0.42,
+    fleeChance: 0.14,
+    evolveShards: 15,
+    rarity: 'uncommon',
+    eggWeight: 2,
+    bio: 'A drifting crosswalk lantern fish whose arrow fins guide night pedestrians.'
+  },
+  pigeonbolt: {
+    id: 'pigeonbolt',
+    name: 'Pigeonbolt',
+    evolvedName: 'Stormwing',
+    element: 'Aero',
+    color: '#60a5fa',
+    accent: '#38bdf8',
+    sprite: 'pigeonbolt.png',
+    baseCp: 375,
+    baseHp: 84,
+    baseAtk: 20,
+    baseCatchRate: 0.44,
+    fleeChance: 0.16,
+    evolveShards: 15,
+    rarity: 'common',
+    eggWeight: 3,
+    bio: 'A plump rooftop courier bird wearing brass goggles and crackling static feathers.'
+  },
+  subwaymole: {
+    id: 'subwaymole',
+    name: 'Subwaymole',
+    evolvedName: 'Tunnelbore',
+    element: 'Stone',
+    color: '#f59e0b',
+    accent: '#fb923c',
+    sprite: 'subwaymole.png',
+    baseCp: 445,
+    baseHp: 118,
+    baseAtk: 22,
+    baseCatchRate: 0.34,
+    fleeChance: 0.12,
+    evolveShards: 18,
+    rarity: 'uncommon',
+    eggWeight: 2,
+    bio: 'An armored metro excavator mole that carves glowing tunnels beneath plazas.'
+  },
   ironcrane: {
     id: 'ironcrane',
     name: 'Ironcrane',
@@ -96,6 +150,14 @@ export const BLOKEMON_SPECIES = {
 
 export const BLOKEMON_SPECIES_LIST = Object.values(BLOKEMON_SPECIES);
 
+export const WEATHER_TYPES = {
+  clear: { id: 'clear', label: 'Clear Dusk', short: 'DUSK', color: '#fbbf24', boostedElements: ['Brick', 'Steel'] },
+  rain: { id: 'rain', label: 'Neon Rain', short: 'RAIN', color: '#38bdf8', boostedElements: ['Hydro', 'Neon'] },
+  storm: { id: 'storm', label: 'Storm Surge', short: 'STORM', color: '#22d3ee', boostedElements: ['Spark', 'Aero'] },
+  heat: { id: 'heat', label: 'Ember Heat', short: 'HEAT', color: '#fb923c', boostedElements: ['Ember', 'Stone'] }
+};
+const BLK_WEATHER_ORDER = ['clear', 'rain', 'storm', 'heat'];
+
 export const ORB_TYPES = {
   basic: { id: 'basic', name: 'Block Orb', mult: 1.0, color: '#ef4444', rim: '#f8fafc', short: 'BLK' },
   ultra: { id: 'ultra', name: 'Hydro Orb', mult: 1.5, color: '#0ea5e9', rim: '#fde68a', short: 'HYD' },
@@ -107,10 +169,21 @@ export const BERRY_TYPES = {
   gold: { id: 'gold', name: 'Gilded Berry', catchMult: 1.1, rewardMult: 2.0, color: '#facc15', desc: '2x Flux/Shards' }
 };
 
-export const BLOKEMON_MAP_SPEED = 2.6; // world units/s
-export const BLOKEMON_METERS_PER_UNIT = 24; // brisk rewarding egg hatching while roaming
+const BLK_QUEST_TEMPLATES = [
+  { kind: 'catch', label: 'Catch 3 Blokemons', target: 3, rewardFlux: 260, rewardOrbs: { ultra: 2 }, rewardBerries: { sweet: 1 }, rewardXp: 160 },
+  { kind: 'beacon', label: 'Spin 2 Supply Beacons', target: 2, rewardFlux: 180, rewardOrbs: { basic: 6 }, rewardBerries: { gold: 1 }, rewardXp: 120 },
+  { kind: 'walk', label: 'Roam 200m of City Blocks', target: 200, rewardFlux: 240, rewardOrbs: { apex: 1 }, rewardBerries: {}, rewardXp: 180 },
+  { kind: 'curve', label: 'Land 2 Curveball Throws', target: 2, rewardFlux: 220, rewardOrbs: { ultra: 2 }, rewardBerries: { gold: 1 }, rewardXp: 150 },
+  { kind: 'power', label: 'Power Up 1 Blokemon', target: 1, rewardFlux: 200, rewardOrbs: { basic: 5, ultra: 1 }, rewardBerries: {}, rewardXp: 130 },
+  { kind: 'raid', label: 'Win 1 Raid Tower Battle', target: 1, rewardFlux: 400, rewardOrbs: { apex: 2 }, rewardBerries: { gold: 1 }, rewardXp: 260 }
+];
+
+export const BLOKEMON_MAP_SPEED = 2.6;
+export const BLOKEMON_METERS_PER_UNIT = 24;
 export const BLOKEMON_INTERACT_RANGE = 4.6;
-export const BLOKEMON_MAX_WILD = 8;
+export const BLOKEMON_MAX_WILD = 9;
+export const BLOKEMON_BUDDY_SHARD_METERS = 180;
+export const BLOKEMON_WEATHER_DURATION = 90;
 
 function blkCreateRng(seed) {
   let s = (seed >>> 0) || 1;
@@ -122,6 +195,37 @@ function blkCreateRng(seed) {
 
 function blkClamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
+}
+
+function blkEmptySpeciesMap(defaultVal = 0) {
+  const out = {};
+  for (const s of BLOKEMON_SPECIES_LIST) out[s.id] = defaultVal;
+  return out;
+}
+
+function blkMakeQuest(state, excludeKinds = new Set()) {
+  const pool = BLK_QUEST_TEMPLATES.filter((t) => !excludeKinds.has(t.kind));
+  const pick = pool.length > 0 ? pool[Math.floor(state._rng() * pool.length)] : BLK_QUEST_TEMPLATES[0];
+  return {
+    id: `quest_${state._seq++}`,
+    kind: pick.kind,
+    label: pick.label,
+    progress: 0,
+    target: pick.target,
+    rewardFlux: pick.rewardFlux,
+    rewardOrbs: { ...pick.rewardOrbs },
+    rewardBerries: { ...pick.rewardBerries },
+    rewardXp: pick.rewardXp
+  };
+}
+
+function blkAdvanceQuests(state, kind, amount = 1) {
+  if (!Array.isArray(state.meta.quests)) return;
+  for (const q of state.meta.quests) {
+    if (q.kind === kind && q.progress < q.target) {
+      q.progress = Math.min(q.target, q.progress + amount);
+    }
+  }
 }
 
 export function getTrainerLevelInfo(xp) {
@@ -151,7 +255,7 @@ export function computeBlokemonStats(speciesId, level, iv, evolved) {
   return { cp, maxHp, atk };
 }
 
-function blkMakeCreature(state, speciesId, level, iv, evolved = false) {
+function blkMakeCreature(state, speciesId, level, iv, evolved = false, shiny = false) {
   const spec = BLOKEMON_SPECIES[speciesId] || BLOKEMON_SPECIES.voltbox;
   const safeLv = blkClamp(Math.round(level), 1, 40);
   const safeIv = blkClamp(Math.round(iv), 1, 15);
@@ -163,6 +267,7 @@ function blkMakeCreature(state, speciesId, level, iv, evolved = false) {
     level: safeLv,
     iv: safeIv,
     evolved: Boolean(evolved),
+    shiny: Boolean(shiny),
     cp: stats.cp,
     maxHp: stats.maxHp,
     atk: stats.atk,
@@ -170,13 +275,21 @@ function blkMakeCreature(state, speciesId, level, iv, evolved = false) {
   };
 }
 
-function blkRollWildSpecies(rng) {
-  const r = rng();
-  if (r < 0.28) return 'voltbox';
-  if (r < 0.54) return 'mossbrick';
-  if (r < 0.78) return 'hydromutt';
-  if (r < 0.94) return 'kilnowl';
-  return 'ironcrane';
+function blkRollWildSpecies(rng, weather) {
+  const boosted = weather ? weather.boostedElements : [];
+  const weighted = [];
+  for (const s of BLOKEMON_SPECIES_LIST) {
+    let w = s.rarity === 'raid' ? 0.65 : s.rarity === 'uncommon' ? 1.8 : 2.8;
+    if (boosted.includes(s.element)) w *= 1.85;
+    weighted.push({ id: s.id, w });
+  }
+  const total = weighted.reduce((acc, x) => acc + x.w, 0);
+  let r = rng() * total;
+  for (const x of weighted) {
+    r -= x.w;
+    if (r <= 0) return x.id;
+  }
+  return 'voltbox';
 }
 
 function blkSpawnBeacons(state) {
@@ -204,12 +317,14 @@ function blkSpawnBeacons(state) {
 function blkSpawnOneWild(state, minDist = 1.6, maxDist = 7.2) {
   const ang = state._rng() * Math.PI * 2;
   const dist = minDist + state._rng() * (maxDist - minDist);
-  const speciesId = blkRollWildSpecies(state._rng);
+  const speciesId = blkRollWildSpecies(state._rng, state.weather);
   const spec = BLOKEMON_SPECIES[speciesId];
+  const weatherBoosted = Boolean(state.weather && state.weather.boostedElements.includes(spec.element));
   const trainerLv = getTrainerLevelInfo(state.meta.xp).level;
-  const level = blkClamp(1 + Math.floor(state._rng() * (trainerLv + 3)), 1, 20);
+  const level = blkClamp(1 + Math.floor(state._rng() * (trainerLv + 3)) + (weatherBoosted ? 2 : 0), 1, 22);
   const iv = 5 + Math.floor(state._rng() * 11);
   const stats = computeBlokemonStats(speciesId, level, iv, false);
+  const shiny = state._rng() < 0.055; // ~1-in-18 Gilded variant
   const spawn = {
     id: `wild_${state._seq++}`,
     speciesId,
@@ -217,7 +332,9 @@ function blkSpawnOneWild(state, minDist = 1.6, maxDist = 7.2) {
     y: state.trainer.y + Math.sin(ang) * dist,
     level,
     iv,
-    cp: stats.cp,
+    cp: weatherBoosted ? Math.round(stats.cp * 1.1) : stats.cp,
+    weatherBoosted,
+    shiny,
     ttl: 50 + state._rng() * 35,
     bobPhase: state._rng() * Math.PI * 2,
     rarity: spec.rarity
@@ -226,12 +343,34 @@ function blkSpawnOneWild(state, minDist = 1.6, maxDist = 7.2) {
   return spawn;
 }
 
+export function cycleWeather(state) {
+  const curIdx = BLK_WEATHER_ORDER.indexOf(state.weather?.id || 'clear');
+  const nextId = BLK_WEATHER_ORDER[(curIdx + 1) % BLK_WEATHER_ORDER.length];
+  state.weather = { ...WEATHER_TYPES[nextId], timerSec: BLOKEMON_WEATHER_DURATION };
+  return state.weather;
+}
+
 export function createBlokemonsState({ seed = 1337 } = {}) {
   const rng = blkCreateRng(seed);
+  const shards = blkEmptySpeciesMap(0);
+  shards.voltbox = 6;
+  shards.mossbrick = 4;
+  shards.hydromutt = 4;
+  shards.kilnowl = 2;
+  shards.signalfin = 3;
+  shards.pigeonbolt = 3;
+  shards.subwaymole = 2;
+
+  const dexSeen = blkEmptySpeciesMap(0);
+  dexSeen.voltbox = 1;
+  const dexCaught = blkEmptySpeciesMap(0);
+  dexCaught.voltbox = 1;
+
   const state = {
     _rng: rng,
     _seq: 1,
     mapTime: 0,
+    weather: { ...WEATHER_TYPES.clear, timerSec: BLOKEMON_WEATHER_DURATION },
     trainer: {
       x: 0,
       y: 0,
@@ -241,6 +380,12 @@ export function createBlokemonsState({ seed = 1337 } = {}) {
       vy: 0,
       facing: 1,
       walkPhase: 0
+    },
+    buddy: {
+      x: -0.65,
+      y: 0.25,
+      facing: 1,
+      bobPhase: 0
     },
     raidTower: {
       x: 0,
@@ -261,20 +406,31 @@ export function createBlokemonsState({ seed = 1337 } = {}) {
       xp: 0,
       flux: 600,
       distanceMeters: 0,
+      buddyMeters: 0,
       caughtCount: 1,
       beaconsSpun: 0,
       raidsWon: 0,
       raidTier: 1,
       orbs: { basic: 18, ultra: 5, apex: 2 },
       berries: { sweet: 4, gold: 2 },
-      shards: { voltbox: 6, mossbrick: 4, hydromutt: 4, kilnowl: 2, ironcrane: 0 },
-      dexSeen: { voltbox: 1, mossbrick: 0, hydromutt: 0, kilnowl: 0, ironcrane: 0 },
-      dexCaught: { voltbox: 1, mossbrick: 0, hydromutt: 0, kilnowl: 0, ironcrane: 0 }
+      shards,
+      dexSeen,
+      dexCaught,
+      dexGilded: blkEmptySpeciesMap(0),
+      quests: []
     }
   };
 
+  // Initial 3 rotating field contracts
+  const usedKinds = new Set();
+  for (let i = 0; i < 3; i++) {
+    const q = blkMakeQuest(state, usedKinds);
+    usedKinds.add(q.kind);
+    state.meta.quests.push(q);
+  }
+
   // Starter partner: Voltbox
-  const starter = blkMakeCreature(state, 'voltbox', 3, 12, false);
+  const starter = blkMakeCreature(state, 'voltbox', 3, 12, false, false);
   state.roster.push(starter);
   state.activeCreatureUid = starter.uid;
 
@@ -289,7 +445,7 @@ export function createBlokemonsState({ seed = 1337 } = {}) {
   state.incubatorEggId = starterEgg.id;
 
   blkSpawnBeacons(state);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     blkSpawnOneWild(state, 1.8, 6.2);
   }
   return state;
@@ -307,8 +463,9 @@ function blkHatchEgg(state, egg) {
     }
   }
   const trainerLv = getTrainerLevelInfo(state.meta.xp).level;
-  const iv = 10 + Math.floor(state._rng() * 6); // high-IV hatch
-  const creature = blkMakeCreature(state, chosen.id, Math.max(2, trainerLv + 1), iv, false);
+  const iv = 10 + Math.floor(state._rng() * 6);
+  const shiny = state._rng() < 0.08;
+  const creature = blkMakeCreature(state, chosen.id, Math.max(2, trainerLv + 1), iv, false, shiny);
   state.roster.push(creature);
   const fluxGain = egg.tier === 'gold' ? 450 : 250;
   const shardGain = egg.tier === 'gold' ? 10 : 6;
@@ -318,6 +475,10 @@ function blkHatchEgg(state, egg) {
   state.meta.shards[chosen.id] = (state.meta.shards[chosen.id] || 0) + shardGain;
   state.meta.dexSeen[chosen.id] = (state.meta.dexSeen[chosen.id] || 0) + 1;
   state.meta.dexCaught[chosen.id] = (state.meta.dexCaught[chosen.id] || 0) + 1;
+  if (shiny) {
+    state.meta.dexGilded[chosen.id] = (state.meta.dexGilded[chosen.id] || 0) + 1;
+  }
+  blkAdvanceQuests(state, 'catch', 1);
   state.eggs = state.eggs.filter((e) => e.id !== egg.id);
   if (state.incubatorEggId === egg.id) {
     state.incubatorEggId = state.eggs.length > 0 ? state.eggs[0].id : null;
@@ -328,6 +489,7 @@ function blkHatchEgg(state, egg) {
     name: chosen.name,
     cp: creature.cp,
     iv: creature.iv,
+    shiny,
     fluxGain,
     shardGain,
     at: state.mapTime
@@ -337,6 +499,14 @@ function blkHatchEgg(state, egg) {
 export function stepBlokemonsMap(state, dt, input = {}) {
   const stepDt = Math.max(0, Math.min(35, Number(dt) || 0));
   state.mapTime += stepDt;
+
+  // Dynamic weather timer
+  if (state.weather) {
+    state.weather.timerSec -= stepDt;
+    if (state.weather.timerSec <= 0) {
+      cycleWeather(state);
+    }
+  }
 
   state.trainer.prevX = state.trainer.x;
   state.trainer.prevY = state.trainer.y;
@@ -363,6 +533,23 @@ export function stepBlokemonsMap(state, dt, input = {}) {
     const distUnits = Math.hypot(vx * stepDt, vy * stepDt);
     const meters = distUnits * BLOKEMON_METERS_PER_UNIT;
     state.meta.distanceMeters += meters;
+    state.meta.buddyMeters = (state.meta.buddyMeters || 0) + meters;
+    blkAdvanceQuests(state, 'walk', meters);
+
+    // Buddy finds Core Shards every 180m walked
+    if (state.meta.buddyMeters >= BLOKEMON_BUDDY_SHARD_METERS) {
+      state.meta.buddyMeters -= BLOKEMON_BUDDY_SHARD_METERS;
+      const champ = state.roster.find((c) => c.uid === state.activeCreatureUid) || state.roster[0];
+      if (champ) {
+        state.meta.shards[champ.speciesId] = (state.meta.shards[champ.speciesId] || 0) + 1;
+        state.lastEvent = {
+          type: 'buddy_shard',
+          speciesId: champ.speciesId,
+          name: getDisplayName(champ),
+          at: state.mapTime
+        };
+      }
+    }
 
     if (state.incubatorEggId) {
       const egg = state.eggs.find((e) => e.id === state.incubatorEggId);
@@ -378,7 +565,18 @@ export function stepBlokemonsMap(state, dt, input = {}) {
     state.trainer.vy = 0;
   }
 
-  // Cooldowns on Supply Beacons + soft anchor recycling for distant beacons
+  // Smooth buddy trail behind trainer
+  const targetBx = state.trainer.x - state.trainer.facing * 0.78;
+  const targetBy = state.trainer.y + 0.24;
+  const bLerp = 1 - Math.exp(-5.0 * stepDt);
+  state.buddy.x += (targetBx - state.buddy.x) * bLerp;
+  state.buddy.y += (targetBy - state.buddy.y) * bLerp;
+  if (Math.abs(targetBx - state.buddy.x) > 0.04) {
+    state.buddy.facing = targetBx >= state.buddy.x ? 1 : -1;
+  }
+  state.buddy.bobPhase += stepDt * (mag > 0.04 ? 7.5 : 2.8);
+
+  // Cooldowns on Supply Beacons
   for (const b of state.beacons) {
     if (b.cooldownSec > 0) {
       b.cooldownSec = Math.max(0, b.cooldownSec - stepDt);
@@ -387,21 +585,19 @@ export function stepBlokemonsMap(state, dt, input = {}) {
     const dy = b.y - state.trainer.y;
     if (Math.hypot(dx, dy) > 22) {
       const ang = state._rng() * Math.PI * 2;
-      b.x = state.trainer.x + Math.cos(ang) * (8 + state._rng() * 5);
-      b.y = state.trainer.y + Math.sin(ang) * (8 + state._rng() * 5);
+      b.x = state.trainer.x + Math.cos(ang) * (7 + state._rng() * 5);
+      b.y = state.trainer.y + Math.sin(ang) * (7 + state._rng() * 5);
     }
   }
 
-  // Keep Raid Tower reachable within district bounds
   if (Math.hypot(state.raidTower.x - state.trainer.x, state.raidTower.y - state.trainer.y) > 20) {
-    state.raidTower.x = state.trainer.x + 2;
-    state.raidTower.y = state.trainer.y - 7.5;
+    state.raidTower.x = state.trainer.x + 1.5;
+    state.raidTower.y = state.trainer.y - 5.5;
   }
   if (state.raidTower.cooldownSec > 0) {
     state.raidTower.cooldownSec = Math.max(0, state.raidTower.cooldownSec - stepDt);
   }
 
-  // Expire & replenish wild spawns around trainer
   for (let i = state.wildSpawns.length - 1; i >= 0; i--) {
     const sp = state.wildSpawns[i];
     sp.ttl -= stepDt;
@@ -428,8 +624,8 @@ export function spinSupplyBeacon(state, beaconId) {
 
   b.cooldownSec = b.maxCooldownSec;
   state.meta.beaconsSpun += 1;
-  const r1 = state._rng();
-  const basicGain = 3 + Math.floor(r1 * 4);
+  blkAdvanceQuests(state, 'beacon', 1);
+  const basicGain = 3 + Math.floor(state._rng() * 4);
   const ultraGain = state._rng() < 0.5 ? 1 : 0;
   const apexGain = state._rng() < 0.16 ? 1 : 0;
   const sweetGain = state._rng() < 0.72 ? 1 : 0;
@@ -462,6 +658,27 @@ export function spinSupplyBeacon(state, beaconId) {
   return { ok: true, drop };
 }
 
+export function claimQuestReward(state, questId) {
+  const idx = state.meta.quests.findIndex((q) => q.id === questId);
+  if (idx === -1) return { ok: false, error: 'Quest not found.' };
+  const q = state.meta.quests[idx];
+  if (q.progress < q.target) return { ok: false, error: 'Quest not complete yet.' };
+
+  state.meta.flux += q.rewardFlux || 0;
+  state.meta.xp += q.rewardXp || 0;
+  for (const [k, v] of Object.entries(q.rewardOrbs || {})) {
+    state.meta.orbs[k] = (state.meta.orbs[k] || 0) + v;
+  }
+  for (const [k, v] of Object.entries(q.rewardBerries || {})) {
+    state.meta.berries[k] = (state.meta.berries[k] || 0) + v;
+  }
+
+  const usedKinds = new Set(state.meta.quests.map((x) => x.kind));
+  usedKinds.delete(q.kind);
+  state.meta.quests[idx] = blkMakeQuest(state, usedKinds);
+  return { ok: true, rewardFlux: q.rewardFlux, rewardXp: q.rewardXp, label: q.label };
+}
+
 export function incubateEgg(state, eggId) {
   const egg = state.eggs.find((e) => e.id === eggId);
   if (!egg) return { ok: false, error: 'Egg not found.' };
@@ -470,11 +687,12 @@ export function incubateEgg(state, eggId) {
 }
 
 export function startWildEncounter(state, spawnId, customSpecies = null) {
-  let speciesId, level, iv, cp, sourceSpawnId = null;
+  let speciesId, level, iv, cp, shiny = false, weatherBoosted = false, sourceSpawnId = null;
   if (customSpecies) {
     speciesId = BLOKEMON_SPECIES[customSpecies.speciesId] ? customSpecies.speciesId : 'ironcrane';
     level = customSpecies.level || 5;
     iv = customSpecies.iv || 12;
+    shiny = Boolean(customSpecies.shiny || state._rng() < 0.08);
     cp = computeBlokemonStats(speciesId, level, iv, false).cp;
   } else {
     const sp = state.wildSpawns.find((s) => s.id === spawnId);
@@ -487,6 +705,8 @@ export function startWildEncounter(state, spawnId, customSpecies = null) {
     level = sp.level;
     iv = sp.iv;
     cp = sp.cp;
+    shiny = Boolean(sp.shiny);
+    weatherBoosted = Boolean(sp.weatherBoosted);
     sourceSpawnId = sp.id;
   }
 
@@ -503,9 +723,11 @@ export function startWildEncounter(state, spawnId, customSpecies = null) {
     level,
     iv,
     cp,
+    shiny,
+    weatherBoosted,
     selectedOrb: defaultOrb,
     activeBerry: null,
-    phase: 'aim', // aim | throwing | wobble | caught | fled
+    phase: 'aim',
     ringScale: 0.95,
     ringDir: -1,
     bobPhase: 0,
@@ -517,7 +739,7 @@ export function startWildEncounter(state, spawnId, customSpecies = null) {
     ringBonus: 'NORMAL',
     throwCurveSign: 1,
     lastCatchChance: 0,
-    lastMessage: '',
+    lastMessage: shiny ? '★ GILDED VARIANT APPEARED!' : '',
     reward: null
   };
   return { ok: true, encounter: state.encounter };
@@ -581,7 +803,7 @@ export function throwEncounterOrb(state, { power = 0.85, aimError = 0.08, curveS
   enc.throwCurveSign = curveSign >= 0 ? 1 : -1;
   enc.ringBonus = miss ? 'MISS' : ringBonus;
   enc.lastCatchChance = catchChance;
-  enc.lastMessage = miss ? 'Wide throw!' : (isCurveball ? `Curve · ${ringBonus}!` : `${ringBonus} throw!`);
+  enc.lastMessage = miss ? 'Wide throw!' : (isCurveball ? `CURVE · ${ringBonus}!` : `${ringBonus} throw!`);
 
   return {
     ok: true,
@@ -611,7 +833,6 @@ export function stepEncounter(state, dt) {
     if (enc.throwTimer >= 0.58) {
       if (enc.ringBonus === 'MISS') {
         enc.phase = 'aim';
-        enc.activeBerry = enc.activeBerry;
         enc.throwTimer = 0;
         enc.lastMessage = 'Missed! Try again.';
       } else {
@@ -631,31 +852,36 @@ export function stepEncounter(state, dt) {
         if (enc.willCatch) {
           const spec = BLOKEMON_SPECIES[enc.speciesId];
           const berry = enc.activeBerry ? BERRY_TYPES[enc.activeBerry] : null;
-          const mult = berry ? berry.rewardMult : 1.0;
-          const fluxGain = Math.round((100 + (enc.level * 12)) * mult);
-          const shardGain = Math.round((enc.isRaidBonus ? 5 : 3) * mult);
-          const xpGain = 100 + (enc.ringBonus === 'EXCELLENT' ? 100 : enc.ringBonus === 'GREAT' ? 50 : 0) + (enc.isCurveball ? 35 : 0);
+          const mult = (berry ? berry.rewardMult : 1.0) * (enc.weatherBoosted ? 1.25 : 1.0);
+          const fluxGain = Math.round((100 + enc.level * 12 + (enc.shiny ? 120 : 0)) * mult);
+          const shardGain = Math.round((enc.isRaidBonus ? 5 : 3) * (berry ? berry.rewardMult : 1.0));
+          const xpGain = 100 + (enc.ringBonus === 'EXCELLENT' ? 100 : enc.ringBonus === 'GREAT' ? 50 : 0) + (enc.isCurveball ? 35 : 0) + (enc.shiny ? 80 : 0);
 
-          const creature = blkMakeCreature(state, enc.speciesId, enc.level, enc.iv, false);
+          const creature = blkMakeCreature(state, enc.speciesId, enc.level, enc.iv, false, enc.shiny);
           state.roster.push(creature);
           state.meta.flux += fluxGain;
           state.meta.xp += xpGain;
           state.meta.caughtCount += 1;
           state.meta.shards[enc.speciesId] = (state.meta.shards[enc.speciesId] || 0) + shardGain;
           state.meta.dexCaught[enc.speciesId] = (state.meta.dexCaught[enc.speciesId] || 0) + 1;
+          if (enc.shiny) {
+            state.meta.dexGilded[enc.speciesId] = (state.meta.dexGilded[enc.speciesId] || 0) + 1;
+          }
+          blkAdvanceQuests(state, 'catch', 1);
+          if (enc.isCurveball) blkAdvanceQuests(state, 'curve', 1);
 
           if (enc.sourceSpawnId) {
             state.wildSpawns = state.wildSpawns.filter((s) => s.id !== enc.sourceSpawnId);
           }
 
           enc.phase = 'caught';
-          enc.reward = { name: spec.name, cp: creature.cp, iv: creature.iv, fluxGain, shardGain, xpGain, uid: creature.uid };
-          enc.lastMessage = `Gotcha! ${spec.name} caught!`;
+          enc.reward = { name: spec.name, cp: creature.cp, iv: creature.iv, shiny: enc.shiny, fluxGain, shardGain, xpGain, uid: creature.uid };
+          enc.lastMessage = enc.shiny ? `★ GILDED ${spec.name} caught!` : `Gotcha! ${spec.name} caught!`;
           state.lastEvent = { type: 'catch', speciesId: enc.speciesId, ...enc.reward, at: state.mapTime };
         } else {
           const spec = BLOKEMON_SPECIES[enc.speciesId];
           const fleeRoll = state._rng();
-          if (fleeRoll < spec.fleeChance && !enc.isRaidBonus) {
+          if (fleeRoll < spec.fleeChance && !enc.isRaidBonus && !enc.shiny) {
             if (enc.sourceSpawnId) {
               state.wildSpawns = state.wildSpawns.filter((s) => s.id !== enc.sourceSpawnId);
             }
@@ -683,6 +909,21 @@ export function selectActiveChampion(state, uid) {
   return { ok: true, champion: found };
 }
 
+export function transferCreature(state, uid) {
+  if (state.roster.length <= 1) {
+    return { ok: false, error: 'Cannot release your last Blokemon.' };
+  }
+  const idx = state.roster.findIndex((c) => c.uid === uid);
+  if (idx === -1) return { ok: false, error: 'Creature not found.' };
+  const [removed] = state.roster.splice(idx, 1);
+  if (state.activeCreatureUid === uid) {
+    state.activeCreatureUid = state.roster[0].uid;
+  }
+  state.meta.flux += 50;
+  state.meta.shards[removed.speciesId] = (state.meta.shards[removed.speciesId] || 0) + 3;
+  return { ok: true, fluxGain: 50, shardGain: 3, speciesId: removed.speciesId };
+}
+
 export function getPowerUpCost(creature) {
   const flux = 120 + creature.level * 55;
   const shards = creature.level < 10 ? 2 : 3;
@@ -705,6 +946,7 @@ export function powerUpCreature(state, uid) {
   c.maxHp = stats.maxHp;
   c.atk = stats.atk;
   state.meta.xp += 35;
+  blkAdvanceQuests(state, 'power', 1);
   return { ok: true, creature: c, cost };
 }
 
@@ -740,6 +982,7 @@ export function startRaidBattle(state) {
     champUid: champ.uid,
     champSpeciesId: champ.speciesId,
     champEvolved: champ.evolved,
+    champShiny: Boolean(champ.shiny),
     champAtk: champ.atk,
     playerHp: champ.maxHp,
     playerMaxHp: champ.maxHp,
@@ -751,7 +994,7 @@ export function startRaidBattle(state) {
     flashBoss: 0,
     flashPlayer: 0,
     timeLeft: 75,
-    status: 'active', // active | victory | defeat
+    status: 'active',
     reward: null,
     lastMsg: 'Tap to strike · Dodge glowing slams!'
   };
@@ -807,6 +1050,7 @@ function blkResolveRaidVictory(state) {
   state.meta.orbs.ultra += ultraGain;
   state.meta.orbs.apex += apexGain;
   state.raidTower.cooldownSec = 20;
+  blkAdvanceQuests(state, 'raid', 1);
   r.reward = { fluxGain, shardGain, ultraGain, apexGain };
   r.lastMsg = 'Ironcrane defeated! Bonus encounter ready.';
 }
