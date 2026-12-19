@@ -21,7 +21,8 @@ function stripEsmModuleSyntax(source) {
 const ENGINE_UI_MAP = {
   apexshift: { engine: 'drag-engine.mjs', ui: 'mobile-apex-ui.mjs' },
   abyssalrift: { engine: 'arpg-engine.mjs', ui: 'mobile-arpg-ui.mjs' },
-  outbreakprotocol: { engine: 'survivor-engine.mjs', ui: 'mobile-survivor-ui.mjs' }
+  outbreakprotocol: { engine: 'survivor-engine.mjs', ui: 'mobile-survivor-ui.mjs' },
+  blokemons: { engine: 'blokemons-engine.mjs', ui: 'mobile-blokemons-ui.mjs' }
 };
 
 function bundleAppJs(appKey) {
@@ -110,8 +111,8 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
     '--java', genDir,
     '--min-sdk-version', '26',
     '--target-sdk-version', '35',
-    '--version-code', '105',
-    '--version-name', '1.4.1',
+    '--version-code', '106',
+    '--version-name', '1.5.0',
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -186,18 +187,23 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
 ensureKeystore();
 const out1 = buildApk({
   appKey: 'apexshift',
-  apkFileName: 'ApexShift-v1.4.1-release.apk',
+  apkFileName: 'ApexShift-v1.5.0-release.apk',
   homeCopyName: 'ApexShift.apk'
 });
 const out2 = buildApk({
   appKey: 'abyssalrift',
-  apkFileName: 'AbyssalRift-v1.4.1-release.apk',
+  apkFileName: 'AbyssalRift-v1.5.0-release.apk',
   homeCopyName: 'AbyssalRift.apk'
 });
 const out3 = buildApk({
   appKey: 'outbreakprotocol',
-  apkFileName: 'OutbreakProtocol-v1.4.1-release.apk',
+  apkFileName: 'OutbreakProtocol-v1.5.0-release.apk',
   homeCopyName: 'OutbreakProtocol.apk'
 });
+const out4 = buildApk({
+  appKey: 'blokemons',
+  apkFileName: 'Blokemons-v1.5.0-release.apk',
+  homeCopyName: 'Blokemons.apk'
+});
 
-console.log(JSON.stringify({ built: [out1, out2, out3] }, null, 2));
+console.log(JSON.stringify({ built: [out1, out2, out3, out4] }, null, 2));

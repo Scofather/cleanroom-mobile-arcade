@@ -1068,6 +1068,188 @@ function parseSurvivorSaveImport(jsonString) {
   return { ok: true, meta };
 }
 
+function serializeBlokemonsSave(state) {
+  const s = state && typeof state === 'object' ? state : {};
+  const m = s.meta && typeof s.meta === 'object' ? s.meta : {};
+  return JSON.stringify({
+    version: 1,
+    blokemons: {
+      meta: {
+        xp: Math.max(0, Math.round(Number(m.xp) || 0)),
+        flux: Math.max(0, Math.round(Number(m.flux) || 0)),
+        distanceMeters: Math.max(0, Math.round(Number(m.distanceMeters) || 0)),
+        caughtCount: Math.max(0, Math.round(Number(m.caughtCount) || 0)),
+        beaconsSpun: Math.max(0, Math.round(Number(m.beaconsSpun) || 0)),
+        raidsWon: Math.max(0, Math.round(Number(m.raidsWon) || 0)),
+        raidTier: Math.max(1, Math.min(12, Math.round(Number(m.raidTier) || 1))),
+        orbs: {
+          basic: Math.max(0, Math.round(Number(m.orbs?.basic) || 0)),
+          ultra: Math.max(0, Math.round(Number(m.orbs?.ultra) || 0)),
+          apex: Math.max(0, Math.round(Number(m.orbs?.apex) || 0))
+        },
+        berries: {
+          sweet: Math.max(0, Math.round(Number(m.berries?.sweet) || 0)),
+          gold: Math.max(0, Math.round(Number(m.berries?.gold) || 0))
+        },
+        shards: m.shards && typeof m.shards === 'object' ? m.shards : {},
+        dexSeen: m.dexSeen && typeof m.dexSeen === 'object' ? m.dexSeen : {},
+        dexCaught: m.dexCaught && typeof m.dexCaught === 'object' ? m.dexCaught : {}
+      },
+      activeCreatureUid: typeof s.activeCreatureUid === 'string' ? s.activeCreatureUid : null,
+      incubatorEggId: typeof s.incubatorEggId === 'string' ? s.incubatorEggId : null,
+      roster: Array.isArray(s.roster) ? s.roster.slice(0, 120) : [],
+      eggs: Array.isArray(s.eggs) ? s.eggs.slice(0, 6) : []
+    }
+  });
+}
+
+const BLK_SPECIES_FALLBACK = {
+  voltbox: { baseCp: 320, baseHp: 82, baseAtk: 18 },
+  mossbrick: { baseCp: 360, baseHp: 108, baseAtk: 15 },
+  hydromutt: { baseCp: 345, baseHp: 94, baseAtk: 17 },
+  kilnowl: { baseCp: 410, baseHp: 88, baseAtk: 21 },
+  ironcrane: { baseCp: 690, baseHp: 148, baseAtk: 28 }
+};
+
+function blkSanitizeCreature(item, idx) {
+  if (!item || typeof item !== 'object') return null;
+  const speciesId = BLK_SPECIES_FALLBACK[item.speciesId] ? item.speciesId : null;
+  if (!speciesId) return null;
+  const spec = BLK_SPECIES_FALLBACK[speciesId];
+  const level = Math.max(1, Math.min(40, Math.round(Number(item.level) || 1)));
+  const iv = Math.max(1, Math.min(15, Math.round(Number(item.iv) || 10)));
+  const evolved = Boolean(item.evolved);
+  const evoMult = evolved ? 1.48 : 1.0;
+  const scale = 1 + (level - 1) * 0.11 + iv * 0.018;
+  return {
+    uid: typeof item.uid === 'string' && item.uid ? item.uid : `blk_restored_${idx}`,
+    speciesId,
+    level,
+    iv,
+    evolved,
+    cp: Math.round(spec.baseCp * scale * evoMult),
+    maxHp: Math.round(spec.baseHp * (1 + (level - 1) * 0.08 + iv * 0.012) * (evolved ? 1.28 : 1.0)),
+    atk: Math.round(spec.baseAtk * (1 + (level - 1) * 0.09 + iv * 0.015) * (evolved ? 1.32 : 1.0)),
+    caughtAt: Math.max(0, Math.round(Number(item.caughtAt) || 0))
+  };
+}
+
+function hydrateBlokemonsSave(jsonString) {
+  const validSpecies = Object.keys(BLK_SPECIES_FALLBACK);
+  const defaultMeta = {
+    xp: 0,
+    flux: 600,
+    distanceMeters: 0,
+    caughtCount: 1,
+    beaconsSpun: 0,
+    raidsWon: 0,
+    raidTier: 1,
+    orbs: { basic: 18, ultra: 5, apex: 2 },
+    berries: { sweet: 4, gold: 2 },
+    shards: { voltbox: 6, mossbrick: 4, hydromutt: 4, kilnowl: 2, ironcrane: 0 },
+    dexSeen: { voltbox: 1, mossbrick: 0, hydromutt: 0, kilnowl: 0, ironcrane: 0 },
+    dexCaught: { voltbox: 1, mossbrick: 0, hydromutt: 0, kilnowl: 0, ironcrane: 0 }
+  };
+  const fallback = {
+    meta: defaultMeta,
+    activeCreatureUid: null,
+    incubatorEggId: null,
+    roster: [],
+    eggs: []
+  };
+  if (typeof jsonString !== 'string' || !jsonString.trim()) return fallback;
+  try {
+    const parsed = JSON.parse(jsonString);
+    const raw = parsed && typeof parsed === 'object' ? (parsed.blokemons || parsed) : null;
+    const m = raw && raw.meta && typeof raw.meta === 'object' ? raw.meta : null;
+    if (!m || typeof m.flux !== 'number' || !Number.isFinite(m.flux) || m.flux < 0) {
+      return fallback;
+    }
+    const shards = {};
+    const dexSeen = {};
+    const dexCaught = {};
+    for (const sp of validSpecies) {
+      shards[sp] = Math.max(0, Math.round(Number(m.shards?.[sp]) || 0));
+      dexSeen[sp] = Math.max(0, Math.round(Number(m.dexSeen?.[sp]) || 0));
+      dexCaught[sp] = Math.max(0, Math.round(Number(m.dexCaught?.[sp]) || 0));
+    }
+    const roster = Array.isArray(raw.roster)
+      ? raw.roster.map((c, i) => blkSanitizeCreature(c, i)).filter(Boolean).slice(0, 120)
+      : [];
+    const eggs = Array.isArray(raw.eggs)
+      ? raw.eggs
+          .filter((e) => e && typeof e === 'object' && typeof e.id === 'string')
+          .slice(0, 6)
+          .map((e) => ({
+            id: e.id,
+            targetMeters: e.tier === 'gold' ? 500 : 250,
+            progressMeters: Math.max(0, Math.min(500, Number(e.progressMeters) || 0)),
+            tier: e.tier === 'gold' ? 'gold' : 'block'
+          }))
+      : [];
+    return {
+      meta: {
+        xp: Math.max(0, Math.round(Number(m.xp) || 0)),
+        flux: Math.round(m.flux),
+        distanceMeters: Math.max(0, Math.round(Number(m.distanceMeters) || 0)),
+        caughtCount: Math.max(0, Math.round(Number(m.caughtCount) || 0)),
+        beaconsSpun: Math.max(0, Math.round(Number(m.beaconsSpun) || 0)),
+        raidsWon: Math.max(0, Math.round(Number(m.raidsWon) || 0)),
+        raidTier: Math.max(1, Math.min(12, Math.round(Number(m.raidTier) || 1))),
+        orbs: {
+          basic: Math.max(0, Math.round(Number(m.orbs?.basic) || 0)),
+          ultra: Math.max(0, Math.round(Number(m.orbs?.ultra) || 0)),
+          apex: Math.max(0, Math.round(Number(m.orbs?.apex) || 0))
+        },
+        berries: {
+          sweet: Math.max(0, Math.round(Number(m.berries?.sweet) || 0)),
+          gold: Math.max(0, Math.round(Number(m.berries?.gold) || 0))
+        },
+        shards,
+        dexSeen,
+        dexCaught
+      },
+      activeCreatureUid: typeof raw.activeCreatureUid === 'string' ? raw.activeCreatureUid : null,
+      incubatorEggId: typeof raw.incubatorEggId === 'string' ? raw.incubatorEggId : null,
+      roster,
+      eggs
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function parseBlokemonsSaveImport(jsonString) {
+  if (typeof jsonString !== 'string' || !jsonString.trim()) {
+    return { ok: false, error: 'Paste a valid JSON save payload first.' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonString);
+  } catch {
+    return { ok: false, error: 'Invalid JSON syntax.' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Save payload must be a JSON object.' };
+  }
+  if (parsed.version !== undefined && parsed.version !== 1) {
+    return { ok: false, error: `Unsupported save version: ${String(parsed.version)}.` };
+  }
+  const raw = parsed.blokemons !== undefined ? parsed.blokemons : parsed;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Missing blokemons save object.' };
+  }
+  const m = raw.meta;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) {
+    return { ok: false, error: 'Missing blokemons meta object.' };
+  }
+  if (typeof m.flux !== 'number' || !Number.isFinite(m.flux) || m.flux < 0) {
+    return { ok: false, error: 'Save field "meta.flux" must be a non-negative number.' };
+  }
+  const hydrated = hydrateBlokemonsSave(JSON.stringify({ version: 1, blokemons: raw }));
+  return { ok: true, ...hydrated };
+}
+
 // Mobile APK UI controller for Apex Shift (combined into assets/app.js by build-apks.mjs)
 
 const SAVE_KEY = 'apexshift_save_v1';

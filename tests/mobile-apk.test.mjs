@@ -190,7 +190,7 @@ function extractHtmlClasses(text) {
 
 test('offline APK web assets contain zero external URLs, zero purple tokens, and full CSS class coverage', () => {
   const hookOnly = new Set(['nav-tab', 'cam-btn', 'cls-btn', 'skill-btn']);
-  for (const app of ['apexshift', 'abyssalrift', 'outbreakprotocol']) {
+  for (const app of ['apexshift', 'abyssalrift', 'outbreakprotocol', 'blokemons']) {
     const assetDir = path.join(ROOT, 'android', app, 'assets');
     const html = fs.readFileSync(path.join(assetDir, 'index.html'), 'utf8');
     const css = fs.readFileSync(path.join(assetDir, 'mobile.css'), 'utf8');
@@ -211,12 +211,20 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
   }
 });
 
-test('all three signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
+test('all four signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
   const apks = [
-    path.join(ROOT, 'apks', 'ApexShift-v1.4.1-release.apk'),
-    path.join(ROOT, 'apks', 'AbyssalRift-v1.4.1-release.apk'),
-    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.4.1-release.apk')
+    path.join(ROOT, 'apks', 'ApexShift-v1.5.0-release.apk'),
+    path.join(ROOT, 'apks', 'AbyssalRift-v1.5.0-release.apk'),
+    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.5.0-release.apk'),
+    path.join(ROOT, 'apks', 'Blokemons-v1.5.0-release.apk')
   ];
+
+  const blkMainJava = fs.readFileSync(
+    path.join(ROOT, 'android', 'blokemons', 'src', 'com', 'cleanroomarcade', 'blokemons', 'MainActivity.java'),
+    'utf8'
+  );
+  assert.equal(/\\"version\\":\\"\d+\.\d+\.\d+\\"/.test(blkMainJava), false, 'Blokemons MainActivity must not hardcode version');
+  assert.equal(blkMainJava.includes('getPackageInfo'), true, 'Blokemons MainActivity should read version dynamically');
 
   for (const apkPath of apks) {
     assert.equal(fs.existsSync(apkPath), true, `Missing APK: ${apkPath}`);

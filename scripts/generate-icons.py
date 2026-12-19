@@ -205,12 +205,65 @@ def render_outbreak_pixel(nx: float, ny: float, rounded: bool, bg_transparent: b
     return col
 
 
+def render_blokemons_pixel(nx: float, ny: float, rounded: bool, bg_transparent: bool):
+    r = math.hypot(nx, ny)
+    col = (0.0, 0.0, 0.0, 0.0)
+
+    if not bg_transparent:
+        if rounded and r > 0.96:
+            return col
+        if not rounded:
+            cx = max(0.0, abs(nx) - 0.68)
+            cy = max(0.0, abs(ny) - 0.68)
+            if math.hypot(cx, cy) > 0.27:
+                return col
+        glow = max(0.0, 1.0 - r * 1.05)
+        col = (9 + 10 * glow, 15 + 34 * glow, 24 + 34 * glow, 1.0)
+        if 0.84 < r < 0.89:
+            col = blend(col, 14, 165, 233, 0.9)
+
+    scale = 0.66 if bg_transparent else 0.80
+    sx, sy = nx / scale, ny / scale
+    sr = math.hypot(sx, sy)
+
+    # Outer isometric city-block diamond frame in emerald + amber
+    diamond = abs(sx) + abs(sy)
+    if 0.82 < diamond < 0.96:
+        col = blend(col, 16, 185, 129, 1.0) if sy < 0 else blend(col, 245, 158, 11, 1.0)
+
+    # Stylized Block Orb capture emblem
+    if sr < 0.60:
+        if sy < -0.05:
+            col = blend(col, 245, 158, 11, 1.0)  # Amber upper shell
+            if sx < -0.10 and sy < -0.18 and sr > 0.25 and sr < 0.48:
+                col = blend(col, 254, 243, 199, 0.72)  # glossy highlight
+        elif sy > 0.05:
+            col = blend(col, 226, 232, 240, 1.0)  # Crisp slate-white lower shell
+        else:
+            col = blend(col, 15, 23, 42, 1.0)  # Center equator band
+        # Inner dark outline ring
+        if 0.52 < sr < 0.60:
+            col = blend(col, 15, 23, 42, 1.0)
+
+    # Center glowing cyan energy core button
+    if sr < 0.21:
+        col = blend(col, 15, 23, 42, 1.0)
+    if sr < 0.14:
+        col = blend(col, 56, 189, 248, 1.0)
+    if sr < 0.07:
+        col = blend(col, 224, 242, 254, 1.0)
+
+    return col
+
+
 def generate_icon(path: str, size: int, app: str, rounded: bool, bg_transparent: bool) -> None:
     pixels = bytearray(size * size * 4)
     if app == "apexshift":
         fn = render_apex_pixel
     elif app == "outbreakprotocol":
         fn = render_outbreak_pixel
+    elif app == "blokemons":
+        fn = render_blokemons_pixel
     else:
         fn = render_abyssal_pixel
     for y in range(size):
@@ -239,7 +292,7 @@ def generate_icon(path: str, size: int, app: str, rounded: bool, bg_transparent:
 
 def main() -> None:
     if len(sys.argv) != 3:
-        print("Usage: generate-icons.py <apexshift|abyssalrift|outbreakprotocol> <res_dir>", file=sys.stderr)
+        print("Usage: generate-icons.py <apexshift|abyssalrift|outbreakprotocol|blokemons> <res_dir>", file=sys.stderr)
         sys.exit(1)
     app, res_dir = sys.argv[1], sys.argv[2]
     densities = [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]
