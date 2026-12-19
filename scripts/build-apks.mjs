@@ -110,8 +110,8 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
     '--java', genDir,
     '--min-sdk-version', '26',
     '--target-sdk-version', '35',
-    '--version-code', '103',
-    '--version-name', '1.3.0',
+    '--version-code', '104',
+    '--version-name', '1.4.0',
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -186,17 +186,17 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
 ensureKeystore();
 const out1 = buildApk({
   appKey: 'apexshift',
-  apkFileName: 'ApexShift-v1.3.0-release.apk',
+  apkFileName: 'ApexShift-v1.4.0-release.apk',
   homeCopyName: 'ApexShift.apk'
 });
 const out2 = buildApk({
   appKey: 'abyssalrift',
-  apkFileName: 'AbyssalRift-v1.3.0-release.apk',
+  apkFileName: 'AbyssalRift-v1.4.0-release.apk',
   homeCopyName: 'AbyssalRift.apk'
 });
 const out3 = buildApk({
   appKey: 'outbreakprotocol',
-  apkFileName: 'OutbreakProtocol-v1.3.0-release.apk',
+  apkFileName: 'OutbreakProtocol-v1.4.0-release.apk',
   homeCopyName: 'OutbreakProtocol.apk'
 });
 

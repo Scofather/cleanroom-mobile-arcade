@@ -2,6 +2,68 @@
 
 export const CHAPTER_DURATION_SEC = 360;
 export const BOSS_SCHEDULE_SEC = [120, 240, 360];
+export const HORDE_RUSH_SCHEDULE_SEC = [40, 95, 175, 295];
+export const MAX_ENEMIES = 420;
+export const MAX_GROUND_GEMS = 260;
+const SPATIAL_CELL_SIZE = 1.25;
+const MAX_FX_EVENTS_PER_STEP = 48;
+
+// Reusable spatial hash grid buffers to eliminate O(n^2) loops and per-tick GC churn
+const _gridBuckets = new Map();
+const _gridActiveCells = [];
+const _gridPool = [];
+
+function gridKey(cx, cy) {
+  return (cx + 4096) * 8192 + (cy + 4096);
+}
+
+function clearEnemyGrid() {
+  for (let i = 0; i < _gridActiveCells.length; i++) {
+    const arr = _gridActiveCells[i];
+    arr.length = 0;
+    _gridPool.push(arr);
+  }
+  _gridActiveCells.length = 0;
+  _gridBuckets.clear();
+}
+
+function buildEnemyGrid(enemies) {
+  clearEnemyGrid();
+  const inv = 1 / SPATIAL_CELL_SIZE;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.hp <= 0) continue;
+    const cx = Math.floor(e.x * inv);
+    const cy = Math.floor(e.y * inv);
+    const key = gridKey(cx, cy);
+    let bucket = _gridBuckets.get(key);
+    if (!bucket) {
+      bucket = _gridPool.length > 0 ? _gridPool.pop() : [];
+      _gridBuckets.set(key, bucket);
+      _gridActiveCells.push(bucket);
+    }
+    bucket.push(e);
+  }
+}
+
+function forEachEnemyInRadius(x, y, radius, fn) {
+  const inv = 1 / SPATIAL_CELL_SIZE;
+  const minCx = Math.floor((x - radius) * inv);
+  const maxCx = Math.floor((x + radius) * inv);
+  const minCy = Math.floor((y - radius) * inv);
+  const maxCy = Math.floor((y + radius) * inv);
+  for (let cx = minCx; cx <= maxCx; cx++) {
+    const rowOff = (cx + 4096) * 8192;
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      const bucket = _gridBuckets.get(rowOff + cy + 4096);
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        fn(bucket[i]);
+      }
+    }
+  }
+}
+
 
 export const PRIMARY_WEAPONS = {
   shotgun: {
@@ -340,20 +402,29 @@ export function createSurvivorRunState({ meta = createInitialSurvivorMeta(), cha
     goldEarned: 0,
     blueprintsEarned: 0,
     nextBossIndex: 0,
+    nextHordeRushIndex: 0,
     defeatedBosses: [],
-    spawnTimer: 0.4,
-    eliteTimer: 32,
-    crateTimer: 10,
+    comboCount: 0,
+    comboTimer: 0,
+    bestCombo: 0,
+    overdriveTimer: 0,
+    overdriveThresholdNext: 50,
+    _fxEventCount: 0,
+    spawnTimer: 0.25,
+    eliteTimer: 28,
+    crateTimer: 9,
     player: {
       x: 0,
       y: 0,
+      prevX: 0,
+      prevY: 0,
       vx: 0,
       vy: 0,
       facingX: 1,
       facingY: 0,
       radius: 0.48,
-      hp: 240,
-      maxHp: 240,
+      hp: 260,
+      maxHp: 260,
       baseSpeed: 4.8,
       atkMult: 1,
       cdMult: 1,
@@ -407,20 +478,22 @@ export function createSurvivorRunState({ meta = createInitialSurvivorMeta(), cha
   recalcPlayerMultipliers(state);
   state.player.hp = state.player.maxHp;
 
-  // Seed initial crates & initial scouts so opening frame has action nearby
-  for (let i = 0; i < 4; i++) {
-    const ang = (i / 4) * Math.PI * 2 + 0.4;
+  // Seed initial crates & lively opening encirclement so second 1 already feels like a horde survivor
+  for (let i = 0; i < 5; i++) {
+    const ang = (i / 5) * Math.PI * 2 + 0.4;
     state.crates.push({
       id: survNextId(state, 'crt'),
-      x: Math.cos(ang) * 7.5,
-      y: Math.sin(ang) * 7.5,
+      x: Math.cos(ang) * 8.2,
+      y: Math.sin(ang) * 8.2,
       hp: 35,
       maxHp: 35
     });
   }
-  for (let i = 0; i < 5; i++) {
-    const ang = (i / 5) * Math.PI * 2 + 0.25;
-    state.enemies.push(makeEnemy(state, 'walker', Math.cos(ang) * 7.8, Math.sin(ang) * 7.8));
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + 0.18;
+    const dist = 7.4 + (i % 3) * 1.4;
+    const kind = i % 5 === 0 ? 'runner' : 'walker';
+    state.enemies.push(makeEnemy(state, kind, Math.cos(ang) * dist, Math.sin(ang) * dist));
   }
 
   return state;
@@ -429,12 +502,34 @@ export function createSurvivorRunState({ meta = createInitialSurvivorMeta(), cha
 function makeEnemy(state, kind, x, y, waveScale = 1) {
   const chScale = 1 + (state.chapter - 1) * 0.45;
   const scale = chScale * waveScale;
+  if (kind === 'runner') {
+    return {
+      id: survNextId(state, 'rn'),
+      kind: 'runner',
+      x,
+      y,
+      prevX: x,
+      prevY: y,
+      vx: 0,
+      vy: 0,
+      kbVx: 0,
+      kbVy: 0,
+      radius: 0.36,
+      hp: Math.round(24 * scale),
+      maxHp: Math.round(24 * scale),
+      speed: 2.95 + Math.min(1.0, state.chapterTime / 260),
+      damage: Math.round(9 * chScale),
+      hitFlash: 0
+    };
+  }
   if (kind === 'spitter') {
     return {
       id: survNextId(state, 'sp'),
       kind: 'spitter',
       x,
       y,
+      prevX: x,
+      prevY: y,
       vx: 0,
       vy: 0,
       kbVx: 0,
@@ -455,6 +550,8 @@ function makeEnemy(state, kind, x, y, waveScale = 1) {
       name: 'Armored Ravager',
       x,
       y,
+      prevX: x,
+      prevY: y,
       vx: 0,
       vy: 0,
       kbVx: 0,
@@ -472,15 +569,17 @@ function makeEnemy(state, kind, x, y, waveScale = 1) {
     kind: 'walker',
     x,
     y,
+    prevX: x,
+    prevY: y,
     vx: 0,
     vy: 0,
     kbVx: 0,
     kbVy: 0,
     radius: 0.44,
-    hp: Math.round(38 * scale),
-    maxHp: Math.round(38 * scale),
-    speed: 1.95 + Math.min(0.9, state.chapterTime / 300),
-    damage: Math.round(11 * chScale),
+    hp: Math.round(36 * scale),
+    maxHp: Math.round(36 * scale),
+    speed: 1.95 + Math.min(0.95, state.chapterTime / 300),
+    damage: Math.round(10 * chScale),
     hitFlash: 0
   };
 }
@@ -493,13 +592,17 @@ function makeBoss(state, idx) {
     { name: 'Omega Mech-Titan', hp: 4600, speed: 2.75, damage: 42, pattern: 'hybrid' }
   ];
   const d = defs[survClamp(idx, 0, defs.length - 1)];
+  const bx = state.player.x;
+  const by = state.player.y - 6.8;
   return {
     id: survNextId(state, 'boss'),
     kind: 'boss',
     name: d.name,
     pattern: d.pattern,
-    x: state.player.x,
-    y: state.player.y - 6.8,
+    x: bx,
+    y: by,
+    prevX: bx,
+    prevY: by,
     vx: 0,
     vy: 0,
     kbVx: 0,
@@ -830,6 +933,12 @@ function findNearestEnemy(state, maxDist = 18) {
   return best;
 }
 
+function pushFxEvent(state, ev) {
+  if ((state._fxEventCount || 0) >= MAX_FX_EVENTS_PER_STEP) return;
+  state._fxEventCount = (state._fxEventCount || 0) + 1;
+  state.events.push(ev);
+}
+
 function damageEnemy(state, e, dmg, skillId, kbX = 0, kbY = 0) {
   if (!e || e.hp <= 0) return;
   const amount = Math.max(1, Math.round(dmg));
@@ -843,6 +952,13 @@ function damageEnemy(state, e, dmg, skillId, kbX = 0, kbY = 0) {
     e.kbVx += kbX * 0.12;
     e.kbVy += kbY * 0.12;
   }
+  pushFxEvent(state, {
+    type: 'fxHit',
+    x: e.x,
+    y: e.y,
+    amount,
+    crit: amount >= 75 || e.kind === 'boss' || e.kind === 'elite'
+  });
 }
 
 function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
@@ -871,6 +987,7 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
         knockback: 2.2,
         ttl: 0.72
       });
+      pushFxEvent(state, { type: 'fxShot', x: p.x + Math.cos(baseAng) * 0.65, y: p.y + Math.sin(baseAng) * 0.65, ang: baseAng, heavy: false });
       return 0.11 * p.cdMult;
     }
     const count = 3 + stars;
@@ -893,6 +1010,7 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
         ttl: 0.62
       });
     }
+    pushFxEvent(state, { type: 'fxShot', x: p.x + Math.cos(baseAng) * 0.6, y: p.y + Math.sin(baseAng) * 0.6, ang: baseAng, heavy: true });
     return 1.0 * p.cdMult;
   }
 
@@ -923,6 +1041,7 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
         ttl: 0.85
       });
     }
+    pushFxEvent(state, { type: 'fxShot', x: p.x + Math.cos(baseAng) * 0.65, y: p.y + Math.sin(baseAng) * 0.65, ang: baseAng, heavy: true });
     if (p.clipAmmo <= 0) {
       p.reloadTimer = p.reloadDuration * p.cdMult;
     }
@@ -983,11 +1102,21 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
 
   if (id === 'drone_a' || id === 'drone_b' || id === 'destroyer') {
     const count = id === 'destroyer' ? 5 : (1 + Math.ceil(stars / 2));
-    const sorted = [...state.enemies].sort(
-      (a, b) => survDist(p.x, p.y, a.x, a.y) - survDist(p.x, p.y, b.x, b.y)
-    );
+    const eLen = state.enemies.length;
+    const stride = eLen > count ? Math.max(1, Math.floor(eLen / count)) : 1;
     for (let i = 0; i < count; i++) {
-      const target = sorted[i % Math.max(1, sorted.length)];
+      let target = null;
+      if (eLen > 0) {
+        // Pick closest enemy in a tiny sampled window without allocating/sorting the horde array
+        const startIdx = (i * stride) % eLen;
+        let bestD = Infinity;
+        const checks = Math.min(8, eLen);
+        for (let c = 0; c < checks; c++) {
+          const cand = state.enemies[(startIdx + c) % eLen];
+          const d = (cand.x - p.x) * (cand.x - p.x) + (cand.y - p.y) * (cand.y - p.y);
+          if (d < bestD) { bestD = d; target = cand; }
+        }
+      }
       const ang = target
         ? Math.atan2(target.y - p.y, target.x - p.x) + (state._rng() - 0.5) * 0.3
         : state._rng() * Math.PI * 2;
@@ -1042,19 +1171,27 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
 
   if (id === 'lightning') {
     const strikes = sk.isEvo ? 6 : (1 + stars);
-    const nearby = state.enemies.filter(
-      (e) => Math.abs(e.x - p.x) <= viewHalfW + 1 && Math.abs(e.y - p.y) <= viewHalfH + 1
-    );
+    const eLen = state.enemies.length;
     for (let i = 0; i < strikes; i++) {
-      const target = nearby.length > 0 ? nearby[Math.floor(state._rng() * nearby.length)] : null;
+      let target = null;
+      if (eLen > 0) {
+        for (let tries = 0; tries < 6; tries++) {
+          const cand = state.enemies[Math.floor(state._rng() * eLen)];
+          if (Math.abs(cand.x - p.x) <= viewHalfW + 1 && Math.abs(cand.y - p.y) <= viewHalfH + 1) {
+            target = cand;
+            break;
+          }
+        }
+      }
       const sx = target ? target.x : p.x + (state._rng() - 0.5) * 10;
       const sy = target ? target.y : p.y + (state._rng() - 0.5) * 12;
       const rad = (sk.isEvo ? 2.1 : 1.5) * p.areaMult;
-      for (const e of state.enemies) {
+      const hitDmg = (sk.isEvo ? 96 : 52 * starScale) * atk;
+      forEachEnemyInRadius(sx, sy, rad + 1.0, (e) => {
         if (survDist(sx, sy, e.x, e.y) <= rad + e.radius) {
-          damageEnemy(state, e, (sk.isEvo ? 96 : 52 * starScale) * atk, 'lightning', 0, 0);
+          damageEnemy(state, e, hitDmg, 'lightning', 0, 0);
         }
-      }
+      });
       state.zones.push({
         id: survNextId(state, 'lt'),
         kind: 'lightning',
@@ -1068,6 +1205,7 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
         pullStrength: 0,
         shieldDome: false
       });
+      pushFxEvent(state, { type: 'fxBlast', x: sx, y: sy, radius: rad, kind: 'lightning' });
     }
     return (sk.isEvo ? 1.15 : 2.0) * p.cdMult;
   }
@@ -1127,6 +1265,25 @@ function fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) {
 
 function handleEnemyDeath(state, e) {
   state.kills += 1;
+  state.comboCount = (state.comboCount || 0) + 1;
+  state.comboTimer = 3.4;
+  if (state.comboCount > (state.bestCombo || 0)) {
+    state.bestCombo = state.comboCount;
+  }
+  const nextThr = state.overdriveThresholdNext || 50;
+  if (state.comboCount >= nextThr) {
+    state.overdriveTimer = 7.0;
+    state.overdriveThresholdNext = nextThr < 150 ? 150 : nextThr < 300 ? 300 : nextThr + 200;
+    state.events.push({ type: 'overdrive', streak: state.comboCount });
+  }
+
+  pushFxEvent(state, {
+    type: 'fxDeath',
+    x: e.x,
+    y: e.y,
+    kind: e.kind
+  });
+
   if (e.kind === 'boss') {
     state.defeatedBosses.push(e.name || `Boss ${state.nextBossIndex + 1}`);
     state.goldEarned += Math.round(180 * state.chapter * (state.player.goldMult || 1));
@@ -1163,7 +1320,7 @@ function handleEnemyDeath(state, e) {
       magnetized: false
     });
   } else {
-    const kind = e.kind === 'spitter' ? 'gem_blue' : (state._rng() < 0.25 ? 'gem_blue' : 'gem_green');
+    const kind = e.kind === 'spitter' ? 'gem_blue' : (e.kind === 'runner' ? 'gem_green' : (state._rng() < 0.28 ? 'gem_blue' : 'gem_green'));
     state.pickups.push({
       id: survNextId(state, 'pk'),
       kind,
@@ -1175,17 +1332,115 @@ function handleEnemyDeath(state, e) {
   }
 }
 
+function consolidatePickups(state) {
+  if (state.pickups.length <= MAX_GROUND_GEMS) return;
+  const keep = [];
+  const mergeable = [];
+  const px = state.player.x;
+  const py = state.player.y;
+
+  for (let i = 0; i < state.pickups.length; i++) {
+    const pk = state.pickups[i];
+    if (pk.kind === 'gem_green' || pk.kind === 'gem_blue' || pk.kind === 'gem_gold') {
+      if (pk.magnetized) {
+        keep.push(pk);
+      } else {
+        mergeable.push(pk);
+      }
+    } else {
+      keep.push(pk);
+    }
+  }
+
+  const maxGemsAllowed = Math.max(20, MAX_GROUND_GEMS - keep.length);
+  if (mergeable.length <= maxGemsAllowed) return;
+
+  // Merge farthest gems first into higher-value gold/blue gems while preserving EXACT total XP
+  mergeable.sort((a, b) => {
+    const da = (a.x - px) * (a.x - px) + (a.y - py) * (a.y - py);
+    const db = (b.x - px) * (b.x - px) + (b.y - py) * (b.y - py);
+    return da - db;
+  });
+
+  while (mergeable.length > maxGemsAllowed && mergeable.length >= 2) {
+    const a = mergeable.pop();
+    const b = mergeable.pop();
+    const combinedVal = (a.value || 0) + (b.value || 0);
+    const nextKind = combinedVal >= 24 ? 'gem_gold' : combinedVal >= 8 ? 'gem_blue' : 'gem_green';
+    keep.push({
+      id: a.id,
+      kind: nextKind,
+      x: (a.x + b.x) * 0.5,
+      y: (a.y + b.y) * 0.5,
+      value: combinedVal,
+      magnetized: false
+    });
+    if (keep.length + mergeable.length <= MAX_GROUND_GEMS) break;
+  }
+
+  for (let i = 0; i < mergeable.length; i++) keep.push(mergeable[i]);
+
+  // If still above cap (e.g. huge single flood), fold remaining tail pairs into keep
+  while (keep.length > MAX_GROUND_GEMS) {
+    let idxA = -1;
+    let idxB = -1;
+    for (let i = keep.length - 1; i >= 0; i--) {
+      if (keep[i].kind.startsWith('gem_')) {
+        if (idxA === -1) idxA = i;
+        else { idxB = i; break; }
+      }
+    }
+    if (idxA === -1 || idxB === -1) break;
+    const gA = keep[idxA];
+    const gB = keep[idxB];
+    gB.value = (gB.value || 0) + (gA.value || 0);
+    gB.kind = gB.value >= 24 ? 'gem_gold' : gB.value >= 8 ? 'gem_blue' : 'gem_green';
+    keep.splice(idxA, 1);
+  }
+
+  state.pickups = keep;
+}
+
 export function stepSurvivorWorld(state, dt, input = {}) {
   if (!state || state.runStatus !== 'playing' || state.pendingDraft || state.pendingChest) {
     return state;
   }
   const stepDt = Math.max(0.001, Math.min(0.1, Number(dt) || 0.016));
-  const viewHalfW = Number(input.viewHalfW) || 8.5;
-  const viewHalfH = Number(input.viewHalfH) || 14.5;
+  const viewHalfW = Number(input.viewHalfW) || 10.5;
+  const viewHalfH = Number(input.viewHalfH) || 18.0;
   state.events = [];
+  state._fxEventCount = 0;
   state.realTime += stepDt;
 
   const p = state.player;
+  p.prevX = p.x;
+  p.prevY = p.y;
+  for (let i = 0; i < state.enemies.length; i++) {
+    const e = state.enemies[i];
+    e.prevX = e.x;
+    e.prevY = e.y;
+  }
+  for (let i = 0; i < state.projectiles.length; i++) {
+    const pr = state.projectiles[i];
+    pr.prevX = pr.x;
+    pr.prevY = pr.y;
+  }
+
+  // Combo & Overdrive timers
+  if (state.comboTimer > 0) {
+    state.comboTimer = Math.max(0, state.comboTimer - stepDt);
+    if (state.comboTimer === 0) {
+      state.comboCount = 0;
+      state.overdriveThresholdNext = 50;
+    }
+  }
+  if (state.overdriveTimer > 0) {
+    state.overdriveTimer = Math.max(0, state.overdriveTimer - stepDt);
+  }
+  const inOverdrive = state.overdriveTimer > 0;
+  const overdriveCdScale = inOverdrive ? 0.72 : 1.0;
+  const overdriveSpdScale = inOverdrive ? 1.18 : 1.0;
+
   p.hitInvuln = Math.max(0, p.hitInvuln - stepDt);
   if (p.reloadTimer > 0) {
     p.reloadTimer = Math.max(0, p.reloadTimer - stepDt);
@@ -1194,7 +1449,7 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     }
   }
 
-  // 1. Floating 1-Thumb Analog Movement & Decoupled Facing
+  // 1. Floating 1-Thumb Analog Movement & Decoupled Facing (crisp stop-on-release for tight dodging)
   let mx = Number(input.moveX) || 0;
   let my = Number(input.moveY) || 0;
   const mag = Math.hypot(mx, my);
@@ -1208,8 +1463,8 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     const fLen = Math.hypot(p.facingX, p.facingY) || 1;
     p.facingX /= fLen;
     p.facingY /= fLen;
-    p.vx = mx * p.baseSpeed;
-    p.vy = my * p.baseSpeed;
+    p.vx = mx * p.baseSpeed * overdriveSpdScale;
+    p.vy = my * p.baseSpeed * overdriveSpdScale;
     p.x += p.vx * stepDt;
     p.y += p.vy * stepDt;
   } else {
@@ -1239,55 +1494,96 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     }
   }
 
-  // 3. Wave & Crate Spawning (when not fighting a boss)
+  // 3. Massive Wave Director, Horde Rush Surges & Crates (when not fighting a boss)
   if (!state.boss) {
-    state.spawnTimer -= stepDt;
-    if (state.spawnTimer <= 0 && state.enemies.length < 95) {
-      const waveProg = state.chapterTime / CHAPTER_DURATION_SEC;
-      const waveScale = 1 + waveProg * 2.1;
-      const batch = 2 + Math.floor(waveProg * 5);
-      for (let i = 0; i < batch; i++) {
-        const ang = state._rng() * Math.PI * 2;
-        const r = Math.max(viewHalfW, viewHalfH) + 1.5;
-        const sx = p.x + Math.cos(ang) * r;
-        const sy = p.y + Math.sin(ang) * r;
-        const kind = state.chapterTime > 55 && state._rng() < 0.25 ? 'spitter' : 'walker';
-        state.enemies.push(makeEnemy(state, kind, sx, sy, waveScale));
+    const waveProg = state.chapterTime / CHAPTER_DURATION_SEC;
+    const waveScale = 1 + waveProg * 2.1;
+
+    // Periodic Horde Rush encirclement waves
+    const nextRushIdx = state.nextHordeRushIndex || 0;
+    const nextRushAt = HORDE_RUSH_SCHEDULE_SEC[nextRushIdx];
+    if (nextRushAt !== undefined && state.chapterTime >= nextRushAt) {
+      state.nextHordeRushIndex = nextRushIdx + 1;
+      const rushCount = Math.min(MAX_ENEMIES - state.enemies.length, 40 + nextRushIdx * 8);
+      if (rushCount > 0) {
+        const ringR = Math.max(viewHalfW, viewHalfH) + 1.6;
+        for (let i = 0; i < rushCount; i++) {
+          const ang = (i / rushCount) * Math.PI * 2 + (state._rng() - 0.5) * 0.08;
+          const r = ringR + (i % 3) * 0.9;
+          const sx = p.x + Math.cos(ang) * r;
+          const sy = p.y + Math.sin(ang) * r;
+          const roll = state._rng();
+          const kind = roll < 0.34 ? 'runner' : (state.chapterTime > 55 && roll > 0.84 ? 'spitter' : 'walker');
+          state.enemies.push(makeEnemy(state, kind, sx, sy, waveScale));
+        }
+        state.events.push({
+          type: 'hordeRush',
+          count: rushCount,
+          label: nextRushIdx >= 2 ? 'MASSACRE TIDE!' : 'HORDE RUSH!'
+        });
       }
-      state.spawnTimer = Math.max(0.55, 1.45 - waveProg * 0.75);
+    }
+
+    state.spawnTimer -= stepDt;
+    if (state.spawnTimer <= 0 && state.enemies.length < MAX_ENEMIES) {
+      const batch = Math.min(
+        MAX_ENEMIES - state.enemies.length,
+        5 + Math.floor(waveProg * 14)
+      );
+      const rBase = Math.max(viewHalfW, viewHalfH) + 1.4;
+      // Cluster some spawns in packs for dramatic flowing streams of enemies
+      const packCount = Math.max(2, Math.ceil(batch / 5));
+      for (let pk = 0; pk < packCount; pk++) {
+        const centerAng = state._rng() * Math.PI * 2;
+        const perPack = Math.ceil(batch / packCount);
+        for (let i = 0; i < perPack && state.enemies.length < MAX_ENEMIES; i++) {
+          const ang = centerAng + (state._rng() - 0.5) * 0.55;
+          const r = rBase + state._rng() * 2.2;
+          const sx = p.x + Math.cos(ang) * r;
+          const sy = p.y + Math.sin(ang) * r;
+          const roll = state._rng();
+          const kind = state.chapterTime > 45 && roll < 0.16
+            ? 'spitter'
+            : (roll > 0.70 ? 'runner' : 'walker');
+          state.enemies.push(makeEnemy(state, kind, sx, sy, waveScale));
+        }
+      }
+      state.spawnTimer = Math.max(0.42, 0.92 - waveProg * 0.45);
     }
 
     state.eliteTimer -= stepDt;
-    if (state.eliteTimer <= 0) {
+    if (state.eliteTimer <= 0 && state.enemies.length < MAX_ENEMIES) {
       const ang = state._rng() * Math.PI * 2;
-      const waveScale = 1 + (state.chapterTime / CHAPTER_DURATION_SEC) * 2.0;
-      state.enemies.push(makeEnemy(state, 'elite', p.x + Math.cos(ang) * 11, p.y + Math.sin(ang) * 11, waveScale));
-      state.eliteTimer = 38;
+      state.enemies.push(makeEnemy(state, 'elite', p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, 1 + waveProg * 2.0));
+      state.eliteTimer = 30;
     }
 
     state.crateTimer -= stepDt;
-    if (state.crateTimer <= 0 && state.crates.length < 8) {
+    if (state.crateTimer <= 0 && state.crates.length < 10) {
       const ang = state._rng() * Math.PI * 2;
       state.crates.push({
         id: survNextId(state, 'crt'),
-        x: p.x + Math.cos(ang) * 10.5,
-        y: p.y + Math.sin(ang) * 10.5,
+        x: p.x + Math.cos(ang) * 11.5,
+        y: p.y + Math.sin(ang) * 11.5,
         hp: 35,
         maxHp: 35
       });
-      state.crateTimer = 11;
+      state.crateTimer = 10;
     }
   }
 
-  // 4. Fire Primary Weapon + Active Skills
+  // Build spatial hash grid ONCE per tick for fast separation, projectiles, AoE & orbiters
+  buildEnemyGrid(state.enemies);
+
+  // 4. Fire Primary Weapon + Active Skills (accelerated during Overdrive)
   for (const [id, sk] of Object.entries(state.activeSkills)) {
     sk.timer -= stepDt;
     if (sk.timer <= 0) {
-      sk.timer = fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH);
+      sk.timer = fireWeaponOrSkill(state, id, sk, viewHalfW, viewHalfH) * overdriveCdScale;
     }
   }
 
-  // 5. Guardian Spinning Orbiters
+  // 5. Guardian Spinning Orbiters (grid-accelerated)
   const gSkill = state.activeSkills.guardian;
   state.orbiters = [];
   if (gSkill) {
@@ -1300,23 +1596,34 @@ export function stepSurvivorWorld(state, dt, input = {}) {
       const ox = p.x + Math.cos(ang) * rad;
       const oy = p.y + Math.sin(ang) * rad;
       state.orbiters.push({ x: ox, y: oy, radius: 0.45, evo: gSkill.isEvo });
-      for (const e of state.enemies) {
+      forEachEnemyInRadius(ox, oy, 1.25, (e) => {
         if (survDist(ox, oy, e.x, e.y) <= e.radius + 0.5) {
           const dx = e.x - p.x;
           const dy = e.y - p.y;
           const d = Math.hypot(dx, dy) || 1;
           damageEnemy(state, e, dmg * stepDt * 6, 'guardian', (dx / d) * 4.0, (dy / d) * 4.0);
         }
+      });
+    }
+    if (state.enemyProjectiles.length > 0) {
+      const keptEp = [];
+      for (let j = 0; j < state.enemyProjectiles.length; j++) {
+        const ep = state.enemyProjectiles[j];
+        let blocked = false;
+        for (let i = 0; i < state.orbiters.length; i++) {
+          const ob = state.orbiters[i];
+          if (survDist(ob.x, ob.y, ep.x, ep.y) <= 0.65) { blocked = true; break; }
+        }
+        if (!blocked) keptEp.push(ep);
       }
-      state.enemyProjectiles = state.enemyProjectiles.filter(
-        (ep) => survDist(ox, oy, ep.x, ep.y) > 0.65
-      );
+      state.enemyProjectiles = keptEp;
     }
   }
 
-  // 6. Update Player Projectiles
+  // 6. Update Player Projectiles (grid-accelerated collision & AoE)
   const keptProj = [];
-  for (const pr of state.projectiles) {
+  for (let pi = 0; pi < state.projectiles.length; pi++) {
+    const pr = state.projectiles[pi];
     pr.ttl -= stepDt;
     if (pr.ttl <= 0) continue;
 
@@ -1327,8 +1634,9 @@ export function stepSurvivorWorld(state, dt, input = {}) {
         const tx = tgt.x - pr.x;
         const ty = tgt.y - pr.y;
         const td = Math.hypot(tx, ty) || 1;
-        pr.vx = pr.vx * 0.85 + (tx / td) * sp * 0.15;
-        pr.vy = pr.vy * 0.85 + (ty / td) * sp * 0.15;
+        const steer = 1 - Math.pow(0.85, stepDt * 60);
+        pr.vx = pr.vx * (1 - steer) + (tx / td) * sp * steer;
+        pr.vy = pr.vy * (1 - steer) + (ty / td) * sp * steer;
       }
     }
 
@@ -1349,21 +1657,26 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     }
 
     let consumed = false;
-    pr._hitIds = pr._hitIds || new Set();
-    for (const e of state.enemies) {
-      if (pr._hitIds.has(e.id)) continue;
+    const hitSet = pr._hitIds;
+    forEachEnemyInRadius(pr.x, pr.y, pr.radius + 1.0, (e) => {
+      if (consumed || e.hp <= 0) return;
+      if (hitSet && hitSet.has(e.id)) return;
       if (survDist(pr.x, pr.y, e.x, e.y) <= pr.radius + e.radius) {
-        pr._hitIds.add(e.id);
+        if (pr.pierce > 1) {
+          if (!pr._hitIds) pr._hitIds = new Set();
+          pr._hitIds.add(e.id);
+        }
         const speed = Math.hypot(pr.vx, pr.vy) || 1;
         const kb = pr.knockback || 0;
         damageEnemy(state, e, pr.damage, pr.skillId, (pr.vx / speed) * kb, (pr.vy / speed) * kb);
         if (pr.explosive) {
           const bRad = pr.blastRadius || 2.2;
-          for (const ae of state.enemies) {
-            if (ae.id !== e.id && survDist(pr.x, pr.y, ae.x, ae.y) <= bRad + ae.radius) {
-              damageEnemy(state, ae, pr.damage * 0.75, pr.skillId, 0, 0);
+          const bDmg = pr.damage * 0.75;
+          forEachEnemyInRadius(pr.x, pr.y, bRad + 1.0, (ae) => {
+            if (ae.id !== e.id && ae.hp > 0 && survDist(pr.x, pr.y, ae.x, ae.y) <= bRad + ae.radius) {
+              damageEnemy(state, ae, bDmg, pr.skillId, 0, 0);
             }
-          }
+          });
           state.zones.push({
             id: survNextId(state, 'bl'),
             kind: 'rpg_blast',
@@ -1377,18 +1690,18 @@ export function stepSurvivorWorld(state, dt, input = {}) {
             pullStrength: 0,
             shieldDome: false
           });
+          pushFxEvent(state, { type: 'fxBlast', x: pr.x, y: pr.y, radius: bRad, kind: 'explosion' });
         }
         pr.pierce -= 1;
         if (pr.pierce <= 0) {
           consumed = true;
-          break;
         }
       }
-    }
+    });
 
-    // Damage crates too
     if (!consumed) {
-      for (const c of state.crates) {
+      for (let ci = 0; ci < state.crates.length; ci++) {
+        const c = state.crates[ci];
         if (survDist(pr.x, pr.y, c.x, c.y) <= pr.radius + 0.55) {
           c.hp -= pr.damage;
           pr.pierce -= 1;
@@ -1401,51 +1714,67 @@ export function stepSurvivorWorld(state, dt, input = {}) {
   }
   state.projectiles = keptProj;
 
-  // 7. Update Zones (Vortex pull, Gloom Nova Shield Dome, Molotov, Lightning visuals)
+  // 7. Update Zones (grid-accelerated Vortex pull, Shield Dome, Molotov, Lightning visuals)
   p.shieldDome = false;
   const keptZones = [];
-  for (const z of state.zones) {
+  const shieldDomes = [];
+  for (let zi = 0; zi < state.zones.length; zi++) {
+    const z = state.zones[zi];
     z.ttl -= stepDt;
     if (z.ttl <= 0) continue;
 
     if (z.pullStrength > 0) {
-      for (const e of state.enemies) {
-        if (e.kind === 'boss') continue;
+      const pullR = z.radius + 1.4;
+      forEachEnemyInRadius(z.x, z.y, pullR, (e) => {
+        if (e.kind === 'boss') return;
         const d = survDist(z.x, z.y, e.x, e.y);
-        if (d > 0.2 && d <= z.radius + 1.4) {
+        if (d > 0.2 && d <= pullR) {
           e.x += ((z.x - e.x) / d) * z.pullStrength * stepDt;
           e.y += ((z.y - e.y) / d) * z.pullStrength * stepDt;
         }
-      }
+      });
     }
 
     if (z.shieldDome) {
       if (survDist(p.x, p.y, z.x, z.y) <= z.radius) {
         p.shieldDome = true;
       }
-      state.enemyProjectiles = state.enemyProjectiles.filter(
-        (ep) => survDist(z.x, z.y, ep.x, ep.y) > z.radius
-      );
+      shieldDomes.push(z);
     }
 
     if (z.damage > 0) {
       z.tickTimer -= stepDt;
       if (z.tickTimer <= 0) {
         z.tickTimer = 0.35;
-        for (const e of state.enemies) {
+        forEachEnemyInRadius(z.x, z.y, z.radius + 1.0, (e) => {
           if (survDist(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
             damageEnemy(state, e, z.damage, z.skillId, 0, 0);
           }
-        }
+        });
       }
     }
     keptZones.push(z);
   }
   state.zones = keptZones;
 
+  if (shieldDomes.length > 0 && state.enemyProjectiles.length > 0) {
+    const keptEp = [];
+    for (let j = 0; j < state.enemyProjectiles.length; j++) {
+      const ep = state.enemyProjectiles[j];
+      let blocked = false;
+      for (let d = 0; d < shieldDomes.length; d++) {
+        const dome = shieldDomes[d];
+        if (survDist(dome.x, dome.y, ep.x, ep.y) <= dome.radius) { blocked = true; break; }
+      }
+      if (!blocked) keptEp.push(ep);
+    }
+    state.enemyProjectiles = keptEp;
+  }
+
   // 8. Break Crates -> Utility Pickups
   const keptCrates = [];
-  for (const c of state.crates) {
+  for (let i = 0; i < state.crates.length; i++) {
+    const c = state.crates[i];
     if (c.hp <= 0) {
       const r = state._rng();
       const kind = r < 0.28 ? 'magnet' : r < 0.56 ? 'meat' : r < 0.80 ? 'bomb' : 'gold';
@@ -1454,7 +1783,7 @@ export function stepSurvivorWorld(state, dt, input = {}) {
         kind,
         x: c.x,
         y: c.y,
-        value: kind === 'meat' ? 75 : kind === 'gold' ? 40 : 1,
+        value: kind === 'meat' ? 80 : kind === 'gold' ? 40 : 1,
         magnetized: false
       });
     } else {
@@ -1463,9 +1792,10 @@ export function stepSurvivorWorld(state, dt, input = {}) {
   }
   state.crates = keptCrates;
 
-  // 9. Update Enemies, Crowd Separation, Boss AI & Contact Damage
+  // 9. Purge Dead Enemies -> Rebuild Grid -> O(n) Spatial Hash Crowd Separation
   const aliveEnemies = [];
-  for (const e of state.enemies) {
+  for (let i = 0; i < state.enemies.length; i++) {
+    const e = state.enemies[i];
     if (e.hp <= 0) {
       handleEnemyDeath(state, e);
       continue;
@@ -1473,29 +1803,44 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     aliveEnemies.push(e);
   }
   state.enemies = aliveEnemies;
+  buildEnemyGrid(state.enemies);
 
-  // Crowd repulsion pass (fast spatial separation)
+  const invCell = 1 / SPATIAL_CELL_SIZE;
   const enLen = state.enemies.length;
   for (let i = 0; i < enLen; i++) {
     const a = state.enemies[i];
-    for (let j = i + 1; j < enLen; j++) {
-      const b = state.enemies[j];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const minDist = a.radius + b.radius;
-      const dSq = dx * dx + dy * dy;
-      if (dSq > 0.0001 && dSq < minDist * minDist) {
-        const d = Math.sqrt(dSq);
-        const push = (minDist - d) * 0.45;
-        const nx = dx / d;
-        const ny = dy / d;
-        if (a.kind !== 'boss') { a.x -= nx * push; a.y -= ny * push; }
-        if (b.kind !== 'boss') { b.x += nx * push; b.y += ny * push; }
+    const cx = Math.floor(a.x * invCell);
+    const cy = Math.floor(a.y * invCell);
+    for (let ox = -1; ox <= 1; ox++) {
+      const rowOff = (cx + ox + 4096) * 8192;
+      for (let oy = -1; oy <= 1; oy++) {
+        const bucket = _gridBuckets.get(rowOff + cy + oy + 4096);
+        if (!bucket) continue;
+        for (let bi = 0; bi < bucket.length; bi++) {
+          const b = bucket[bi];
+          if (a === b || b.id <= a.id) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const minDist = a.radius + b.radius;
+          const dSq = dx * dx + dy * dy;
+          if (dSq > 0.0001 && dSq < minDist * minDist) {
+            const d = Math.sqrt(dSq);
+            const push = (minDist - d) * 0.42;
+            const nx = dx / d;
+            const ny = dy / d;
+            if (a.kind !== 'boss') { a.x -= nx * push; a.y -= ny * push; }
+            if (b.kind !== 'boss') { b.x += nx * push; b.y += ny * push; }
+          }
+        }
       }
     }
   }
 
-  for (const e of state.enemies) {
+  // Frame-rate independent knockback decay (matches 0.8 per 60Hz tick)
+  const kbDamp = Math.pow(0.8, stepDt * 60);
+
+  for (let i = 0; i < enLen; i++) {
+    const e = state.enemies[i];
     e.hitFlash = Math.max(0, (e.hitFlash || 0) - stepDt);
     const dx = p.x - e.x;
     const dy = p.y - e.y;
@@ -1556,7 +1901,7 @@ export function stepSurvivorWorld(state, dt, input = {}) {
         e.y = survClamp(e.y, cg.cy - cg.halfH + e.radius, cg.cy + cg.halfH - e.radius);
       }
     } else {
-      if (e.kind === 'spitter' && d <= 8.5) {
+      if (e.kind === 'spitter' && d <= 9.5) {
         e.shootTimer -= stepDt;
         if (e.shootTimer <= 0) {
           e.shootTimer = 2.8;
@@ -1578,14 +1923,18 @@ export function stepSurvivorWorld(state, dt, input = {}) {
       }
     }
 
-    e.x += (e.kbVx || 0) * stepDt;
-    e.y += (e.kbVy || 0) * stepDt;
-    e.kbVx *= 0.8;
-    e.kbVy *= 0.8;
+    if (e.kbVx || e.kbVy) {
+      e.x += e.kbVx * stepDt;
+      e.y += e.kbVy * stepDt;
+      e.kbVx *= kbDamp;
+      e.kbVy *= kbDamp;
+      if (Math.abs(e.kbVx) < 0.01) e.kbVx = 0;
+      if (Math.abs(e.kbVy) < 0.01) e.kbVy = 0;
+    }
 
     if (survDist(p.x, p.y, e.x, e.y) <= p.radius + e.radius && p.hitInvuln <= 0 && !p.shieldDome) {
       p.hp = Math.max(0, p.hp - e.damage);
-      p.hitInvuln = 0.45;
+      p.hitInvuln = 0.48;
       state.events.push({ type: 'playerHit', damage: e.damage });
       if (p.hp <= 0) {
         state.runStatus = 'defeat';
@@ -1595,7 +1944,8 @@ export function stepSurvivorWorld(state, dt, input = {}) {
 
   // 10. Enemy Projectiles
   const keptEp = [];
-  for (const ep of state.enemyProjectiles) {
+  for (let i = 0; i < state.enemyProjectiles.length; i++) {
+    const ep = state.enemyProjectiles[i];
     ep.ttl -= stepDt;
     if (ep.ttl <= 0) continue;
     ep.x += ep.vx * stepDt;
@@ -1603,7 +1953,8 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     if (survDist(p.x, p.y, ep.x, ep.y) <= p.radius + ep.radius) {
       if (p.hitInvuln <= 0 && !p.shieldDome) {
         p.hp = Math.max(0, p.hp - ep.damage);
-        p.hitInvuln = 0.4;
+        p.hitInvuln = 0.42;
+        state.events.push({ type: 'playerHit', damage: ep.damage });
         if (p.hp <= 0) state.runStatus = 'defeat';
       }
       continue;
@@ -1612,16 +1963,17 @@ export function stepSurvivorWorld(state, dt, input = {}) {
   }
   state.enemyProjectiles = keptEp;
 
-  // 11. Pickups, Magnet Pulse & Utility Collectibles
+  // 11. Pickups, Magnet Pulse, Bomb Blast & Gem Consolidation
   let magnetTriggered = false;
   let bombTriggered = false;
   const keptPickups = [];
 
-  for (const pk of state.pickups) {
+  for (let i = 0; i < state.pickups.length; i++) {
+    const pk = state.pickups[i];
     const d = survDist(p.x, p.y, pk.x, pk.y);
     if (d <= p.magnetRadius || pk.magnetized) {
       if (d > 0.05) {
-        const pullSpeed = pk.magnetized ? 19 : 11;
+        const pullSpeed = pk.magnetized ? 21 : 12.5;
         pk.x += ((p.x - pk.x) / d) * pullSpeed * stepDt;
         pk.y += ((p.y - pk.y) / d) * pullSpeed * stepDt;
       }
@@ -1646,7 +1998,8 @@ export function stepSurvivorWorld(state, dt, input = {}) {
   state.pickups = keptPickups;
 
   if (magnetTriggered) {
-    for (const pk of state.pickups) {
+    for (let i = 0; i < state.pickups.length; i++) {
+      const pk = state.pickups[i];
       if (pk.kind === 'gem_green' || pk.kind === 'gem_blue' || pk.kind === 'gem_gold') {
         pk.magnetized = true;
       }
@@ -1656,7 +2009,8 @@ export function stepSurvivorWorld(state, dt, input = {}) {
 
   if (bombTriggered) {
     const survivors = [];
-    for (const e of state.enemies) {
+    for (let i = 0; i < state.enemies.length; i++) {
+      const e = state.enemies[i];
       if (e.kind === 'boss') {
         damageEnemy(state, e, 220 * p.atkMult, 'bomb', 0, 0);
         survivors.push(e);
@@ -1668,6 +2022,8 @@ export function stepSurvivorWorld(state, dt, input = {}) {
     state.enemyProjectiles = [];
     state.events.push({ type: 'bombBlast' });
   }
+
+  consolidatePickups(state);
 
   // 12. XP Level-Up Draft Check
   if (p.xp >= p.xpToNext && state.runStatus === 'playing') {
@@ -1683,3 +2039,4 @@ export function stepSurvivorWorld(state, dt, input = {}) {
 
   return state;
 }
+

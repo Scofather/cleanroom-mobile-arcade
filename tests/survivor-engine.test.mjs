@@ -283,3 +283,108 @@ test('utility pickups handle global magnet pulse, clamped healing meat, and scre
   assert.equal(state.enemies.filter((e) => e.kind !== 'boss').length, 0, 'Bomb must clear non-boss enemies');
   assert.equal(state.kills >= 2, true);
 });
+
+test('massive horde cap scales past 350 enemies with Horde Rush surge and fast separation', () => {
+  const meta = createInitialSurvivorMeta();
+  const state = createSurvivorRunState({ meta, chapter: 1, seed: 91 });
+  assert.equal(state.enemies.length >= 12, true, 'Opening wave must feel lively immediately');
+
+  // Seed 320 overlapping enemies to verify spatial hash separation and throughput
+  state.enemies = [];
+  for (let i = 0; i < 320; i++) {
+    const ang = (i / 320) * Math.PI * 2;
+    const rad = 6 + (i % 6) * 0.18;
+    state.enemies.push({
+      id: `mass-${i}`,
+      kind: i % 5 === 0 ? 'runner' : 'walker',
+      x: Math.cos(ang) * rad,
+      y: Math.sin(ang) * rad,
+      vx: 0,
+      vy: 0,
+      kbVx: 0,
+      kbVy: 0,
+      radius: 0.44,
+      hp: 999,
+      maxHp: 999,
+      speed: 2.0,
+      damage: 5,
+      hitFlash: 0
+    });
+  }
+  const t0 = performance.now();
+  for (let k = 0; k < 10; k++) {
+    stepSurvivorWorld(state, 1 / 60, { moveX: 0, moveY: 0 });
+  }
+  const elapsedMs = performance.now() - t0;
+  assert.equal(elapsedMs < 300, true, `10 ticks at 320 enemies should be fast, took ${elapsedMs.toFixed(1)}ms`);
+
+  // Trigger a scheduled Horde Rush surge right at 40s
+  const rushState = createSurvivorRunState({ meta, chapter: 1, seed: 92 });
+  rushState.chapterTime = 39.95;
+  rushState.enemies = [];
+  let sawRush = false;
+  for (let i = 0; i < 4; i++) {
+    stepSurvivorWorld(rushState, 0.05, { moveX: 0, moveY: 0 });
+    if (rushState.events.some((ev) => ev.type === 'hordeRush')) sawRush = true;
+  }
+  assert.equal(sawRush, true, 'Crossing 40s must emit a hordeRush event');
+  assert.equal(rushState.enemies.length >= 30, true, 'Horde Rush must spawn a massive encirclement wave');
+});
+
+test('knockback decay is frame-rate independent between 10Hz and 60Hz steps', () => {
+  const meta = createInitialSurvivorMeta();
+  const s10 = createSurvivorRunState({ meta, chapter: 1, seed: 101 });
+  const s60 = createSurvivorRunState({ meta, chapter: 1, seed: 101 });
+  const mk = () => ({
+    id: 'kb-mob', kind: 'walker', x: 10, y: 0, vx: 0, vy: 0, kbVx: 10, kbVy: 0,
+    radius: 0.44, hp: 9999, maxHp: 9999, speed: 0, damage: 1, hitFlash: 0
+  });
+  s10.enemies = [mk()];
+  s60.enemies = [mk()];
+  s10.activeSkills = {};
+  s60.activeSkills = {};
+
+  stepSurvivorWorld(s10, 0.1, { moveX: 0, moveY: 0 });
+  for (let i = 0; i < 6; i++) {
+    stepSurvivorWorld(s60, 1 / 60, { moveX: 0, moveY: 0 });
+  }
+
+  const diff = Math.abs(s10.enemies[0].kbVx - s60.enemies[0].kbVx);
+  assert.equal(diff < 0.05, true, `Knockback decay mismatch: 10Hz=${s10.enemies[0].kbVx.toFixed(3)} vs 60Hz=${s60.enemies[0].kbVx.toFixed(3)}`);
+});
+
+test('kill-streak combo triggers Overdrive surge and excess XP gems consolidate cleanly', () => {
+  const meta = createInitialSurvivorMeta();
+  const state = createSurvivorRunState({ meta, chapter: 1, seed: 105 });
+  state.activeSkills = {};
+  state.enemies = [];
+  state.pickups = [];
+
+  // Place 60 dying walkers and trigger bomb blast via pickup
+  for (let i = 0; i < 60; i++) {
+    state.enemies.push({
+      id: `cb-${i}`, kind: 'walker', x: 8 + (i % 10), y: Math.floor(i / 10),
+      vx: 0, vy: 0, kbVx: 0, kbVy: 0, radius: 0.44, hp: 10, maxHp: 10, speed: 0, damage: 1, hitFlash: 0
+    });
+  }
+  state.pickups.push({ id: 'cb-bomb', kind: 'bomb', x: state.player.x, y: state.player.y, value: 1, magnetized: false });
+  stepSurvivorWorld(state, 0.05, { moveX: 0, moveY: 0 });
+
+  assert.equal(state.comboCount >= 60, true, 'Rapid bomb kills must build comboCount');
+  assert.equal(state.bestCombo >= 60, true, 'bestCombo must record highest kill streak');
+  assert.equal(state.overdriveTimer > 0, true, 'Hitting 50+ combo must ignite Overdrive surge');
+
+  // Flood 320 distant green gems and confirm consolidation preserves total XP while capping ground entities
+  state.pickups = [];
+  const expectedXp = 320 * 4;
+  for (let i = 0; i < 320; i++) {
+    state.pickups.push({
+      id: `fg-${i}`, kind: 'gem_green', x: 20 + (i % 20) * 0.4, y: 20 + Math.floor(i / 20) * 0.4, value: 4, magnetized: false
+    });
+  }
+  stepSurvivorWorld(state, 0.05, { moveX: 0, moveY: 0 });
+  const actualXp = state.pickups.reduce((acc, pk) => acc + (pk.value || 0), 0);
+  assert.equal(state.pickups.length <= 260, true, `Gem cap should keep <= 260 pickups, got ${state.pickups.length}`);
+  assert.equal(actualXp, expectedXp, 'Gem consolidation must preserve total XP value');
+});
+
