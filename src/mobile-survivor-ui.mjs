@@ -737,6 +737,159 @@ document.getElementById('btn-reset-confirm').addEventListener('click', () => {
   startFreshRun();
 });
 
+// Save Backup (Export / Import JSON)
+const backupModal = document.getElementById('backup-modal');
+const backupTitle = document.getElementById('backup-title');
+const backupSub = document.getElementById('backup-sub');
+const backupTextarea = document.getElementById('backup-textarea');
+const backupStatus = document.getElementById('backup-status');
+const backupExportActions = document.getElementById('backup-export-actions');
+const backupImportActions = document.getElementById('backup-import-actions');
+const backupFileInput = document.getElementById('backup-file-input');
+
+function setBackupStatus(msg, isError = false) {
+  if (!backupStatus) return;
+  if (!msg) {
+    backupStatus.classList.add('is-hidden');
+    backupStatus.textContent = '';
+    return;
+  }
+  backupStatus.textContent = msg;
+  backupStatus.classList.toggle('is-error', isError);
+  backupStatus.classList.remove('is-hidden');
+}
+
+function openBackupModal(mode) {
+  if (!backupModal) return;
+  setBackupStatus('');
+  const isExport = mode === 'export';
+  backupTitle.textContent = isExport ? 'EXPORT SAVE' : 'IMPORT SAVE';
+  backupSub.textContent = isExport
+    ? 'Copy, share, or download your offline JSON progress.'
+    : 'Paste exported JSON or load a .json backup file.';
+  backupExportActions.classList.toggle('is-hidden', !isExport);
+  backupImportActions.classList.toggle('is-hidden', isExport);
+  backupTextarea.readOnly = isExport;
+  if (isExport) {
+    try {
+      backupTextarea.value = JSON.stringify(JSON.parse(serializeSurvivorSave(meta)), null, 2);
+    } catch {
+      backupTextarea.value = serializeSurvivorSave(meta);
+    }
+  } else {
+    backupTextarea.value = '';
+  }
+  backupModal.classList.remove('is-hidden');
+}
+
+document.getElementById('btn-export-save').addEventListener('click', () => {
+  survHaptic('light');
+  openBackupModal('export');
+});
+
+document.getElementById('btn-import-save').addEventListener('click', () => {
+  survHaptic('light');
+  openBackupModal('import');
+});
+
+document.getElementById('btn-close-backup').addEventListener('click', () => {
+  backupModal.classList.add('is-hidden');
+});
+
+document.getElementById('btn-backup-copy').addEventListener('click', async () => {
+  const payload = backupTextarea.value;
+  let copied = false;
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.copyText === 'function') {
+      copied = Boolean(window.AndroidBridge.copyText(payload));
+    }
+  } catch {}
+  if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(payload);
+      copied = true;
+    } catch {}
+  }
+  if (!copied) {
+    try {
+      backupTextarea.focus();
+      backupTextarea.select();
+      copied = document.execCommand('copy');
+    } catch {}
+  }
+  if (copied) {
+    survHaptic('light');
+    setBackupStatus('Save JSON copied to clipboard.');
+  } else {
+    setBackupStatus('Select all and copy manually from the box above.', true);
+  }
+});
+
+document.getElementById('btn-backup-share').addEventListener('click', () => {
+  const payload = backupTextarea.value;
+  let shared = false;
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.shareText === 'function') {
+      shared = Boolean(window.AndroidBridge.shareText('Outbreak Protocol Save Backup', payload));
+    }
+  } catch {}
+  if (shared) {
+    survHaptic('light');
+    setBackupStatus('Opened Android share sheet.');
+    return;
+  }
+  try {
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'outbreak-protocol-save.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setBackupStatus('Downloaded outbreak-protocol-save.json.');
+  } catch {
+    setBackupStatus('Share/download unavailable; use Copy JSON instead.', true);
+  }
+});
+
+document.getElementById('btn-backup-file').addEventListener('click', () => {
+  backupFileInput.value = '';
+  backupFileInput.click();
+});
+
+backupFileInput.addEventListener('change', () => {
+  const file = backupFileInput.files && backupFileInput.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    backupTextarea.value = String(reader.result || '');
+    setBackupStatus(`Loaded ${file.name}. Tap Import Save to apply.`);
+  };
+  reader.onerror = () => {
+    setBackupStatus('Could not read the selected file.', true);
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById('btn-backup-apply').addEventListener('click', () => {
+  const res = parseSurvivorSaveImport(backupTextarea.value);
+  if (!res.ok) {
+    survHaptic('light');
+    setBackupStatus(res.error, true);
+    return;
+  }
+  meta = res.meta;
+  currentChapter = Math.min(currentChapter, meta.highestChapterUnlocked || 1);
+  persistSurvivorMeta(meta);
+  survHaptic('medium');
+  survAudio.playChime();
+  renderArmoryModal();
+  updateHudDom();
+  setBackupStatus(`Imported! Gold: ${meta.gold} · BP: ${meta.blueprints} · Wins: ${meta.victories}`);
+});
+
 window.addEventListener('apk-lifecycle', (e) => {
   if (e.detail === 'pause') {
     survAudio.pausedByLifecycle = true;
@@ -749,7 +902,7 @@ window.addEventListener('apk-lifecycle', (e) => {
 });
 
 window.__handleAndroidBack = () => {
-  for (const id of ['reset-modal', 'armory-modal']) {
+  for (const id of ['backup-modal', 'reset-modal', 'armory-modal']) {
     const el = document.getElementById(id);
     if (el && !el.classList.contains('is-hidden')) {
       el.classList.add('is-hidden');

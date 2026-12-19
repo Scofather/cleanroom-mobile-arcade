@@ -118,9 +118,39 @@
       <div class="section-label">Armory Tech Upgrades</div>
       <div id="armory-upgrades" class="upgrade-list"></div>
 
+      <div class="section-label">Save Backup (Offline JSON)</div>
+      <div class="backup-btn-row">
+        <button id="btn-export-save" type="button" class="btn-secondary">Export Save</button>
+        <button id="btn-import-save" type="button" class="btn-secondary">Import Save</button>
+      </div>
+
       <div class="armory-footer">
         <button id="btn-reset-save" type="button" class="btn-danger-sm">Reset Save</button>
         <button id="btn-deploy-run" type="button" class="btn-deploy">Deploy Run</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save Export / Import Modal -->
+  <div id="backup-modal" class="modal-backdrop backup-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Save Backup Export and Import">
+    <div class="modal-panel backup-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="backup-title" class="modal-title">EXPORT SAVE</h2>
+          <p id="backup-sub" class="modal-sub">Copy, share, or download your offline JSON progress.</p>
+        </div>
+        <button id="btn-close-backup" type="button" class="btn-ghost">Close</button>
+      </div>
+      <textarea id="backup-textarea" class="backup-textarea" spellcheck="false" autocomplete="off" placeholder="Paste exported Outbreak Protocol save JSON here..."></textarea>
+      <input id="backup-file-input" type="file" accept=".json,application/json" class="is-hidden" />
+      <div id="backup-status" class="backup-status is-hidden"></div>
+      <div id="backup-export-actions" class="summary-actions">
+        <button id="btn-backup-copy" type="button" class="btn-secondary">Copy JSON</button>
+        <button id="btn-backup-share" type="button" class="btn-deploy">Share / Download</button>
+      </div>
+      <div id="backup-import-actions" class="summary-actions is-hidden">
+        <button id="btn-backup-file" type="button" class="btn-secondary">Load .json File</button>
+        <button id="btn-backup-apply" type="button" class="btn-deploy">Import Save</button>
       </div>
     </div>
   </div>

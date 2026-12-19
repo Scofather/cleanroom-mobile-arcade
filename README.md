@@ -4,8 +4,8 @@ Clean-room original mobile arcade games featuring deterministic simulation engin
 
 ## Included Games
 
-1. **Outbreak Protocol: Tactical Survivor** (`com.cleanroomarcade.outbreakprotocol`) — *Flagship v1.4.0 Massive Massacre Overhaul*
-   - Clean-room 1-thumb portrait bullet-heaven survivor with **420-enemy spatial-hash swarms**, fast `runner` flankers, scheduled **Horde Rush** encirclement surges, kill-streak **Combo & Overdrive** mode, **60Hz fixed-timestep physics** with `prevX/prevY` render interpolation, pre-baked sprite/stamp/pattern Canvas 2D renderer, pooled ground splatters/particles/damage numbers, decoupled directional facing (`Shotgun → Vulcan Minigun`, `6-Shot Revolver → Dual Reaper`), nearest-target `Kunai → Spirit Shuriken`, `Singularity Rifle → Gloom Nova` shield domes, `6×6` EVO breakthroughs, `Type-A + Type-B Drone → Destroyer` slot-fusion, fenced Boss Cages, and Armory upgrades.
+1. **Outbreak Protocol: Tactical Survivor** (`com.cleanroomarcade.outbreakprotocol`) — *Flagship v1.4.1*
+   - Clean-room 1-thumb portrait bullet-heaven survivor with **420-enemy spatial-hash swarms**, fast `runner` flankers, **Horde Rush** encirclement surges, kill-streak **Combo & Overdrive**, **60Hz fixed-timestep physics** with `prevX/prevY` render interpolation, pre-baked Canvas 2D renderer, pooled decals/particles/damage numbers, decoupled directional facing (`Shotgun → Vulcan Minigun`, `6-Shot Revolver → Dual Reaper`), `Kunai → Spirit Shuriken`, `Singularity Rifle → Gloom Nova` domes, `6×6` EVOs, `Destroyer` fusion, Boss Cages, Armory upgrades, and **offline JSON Save Export / Import** (`Copy JSON`, Android `ACTION_SEND` share / `.json` download, `.json` file loader, strict validation).
 2. **Apex Shift: Street Drag** (`com.cleanroom.apexshift`)
    - Clean-room 1/4-mile and 1/2-mile street drag racing game with staging RPM launch control, multi-gear shift zones, nitrous boost, garage upgrades, dyno tuning, night street visuals, and boss tiers.
 3. **Abyssal Rift: Immortal** (`com.cleanroom.abyssalrift`)
@@ -13,17 +13,17 @@ Clean-room original mobile arcade games featuring deterministic simulation engin
 
 ## Direct Android APK Downloads
 
-Download the latest signed Android APKs from the [GitHub Release v1.4.0](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.4.0) page or directly below:
+Download the latest signed Android APKs from the [GitHub Release v1.4.1](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.4.1) page or directly below:
 
-- **Outbreak Protocol (`OutbreakProtocol-v1.4.0-release.apk`)** — `432,118` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.4.0/apks/OutbreakProtocol-v1.4.0-release.apk`
-  - SHA-256: `e5efe2784fb4c7e7afffe8dc8bfc42147d30edb08cd7c0e5582e6be6f9a8a8ea`
-- **Apex Shift (`ApexShift-v1.4.0-release.apk`)** — `1,120,038` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.4.0/apks/ApexShift-v1.4.0-release.apk`
-  - SHA-256: `3a6580a99efa77c335b01e23694165435b01b79493a5e92c128c48f9dc7520a7`
-- **Abyssal Rift (`AbyssalRift-v1.4.0-release.apk`)** — `1,583,147` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.4.0/apks/AbyssalRift-v1.4.0-release.apk`
-  - SHA-256: `7404546c5454d4bb5bc474ff286dff224efe0f232bf0be110b0dc80518b97660`
+- **Outbreak Protocol (`OutbreakProtocol-v1.4.1-release.apk`)** — `436,214` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.4.1/apks/OutbreakProtocol-v1.4.1-release.apk`
+  - SHA-256: `83c552cfdb9a8f1b54c4cb14a26ead733701f27c2120e038bc9ac45f52370d4c`
+- **Apex Shift (`ApexShift-v1.4.1-release.apk`)** — `1,120,038` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.4.1/apks/ApexShift-v1.4.1-release.apk`
+  - SHA-256: `fbf35303c6353f913a767eb0f1b413c54bf59f408b975028cd4c485872f6fdb7`
+- **Abyssal Rift (`AbyssalRift-v1.4.1-release.apk`)** — `1,583,147` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.4.1/apks/AbyssalRift-v1.4.1-release.apk`
+  - SHA-256: `20a8e03d6f55fb5e079dcf8640b30ede27cd1c795b937d02010bf1601dba6b6f`
 
 ## Installing on Android
 

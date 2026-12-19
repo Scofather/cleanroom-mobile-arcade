@@ -264,3 +264,31 @@ export function hydrateSurvivorSave(jsonString) {
     return fallback;
   }
 }
+
+export function parseSurvivorSaveImport(jsonString) {
+  if (typeof jsonString !== 'string' || !jsonString.trim()) {
+    return { ok: false, error: 'Paste a valid JSON save payload first.' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonString);
+  } catch {
+    return { ok: false, error: 'Invalid JSON syntax.' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Save payload must be a JSON object.' };
+  }
+  if (parsed.version !== undefined && parsed.version !== 1) {
+    return { ok: false, error: `Unsupported save version: ${String(parsed.version)}.` };
+  }
+  const raw = parsed.survivor !== undefined ? parsed.survivor : parsed;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Missing survivor save object.' };
+  }
+  if (typeof raw.gold !== 'number' || !Number.isFinite(raw.gold) || raw.gold < 0) {
+    return { ok: false, error: 'Save field "gold" must be a non-negative number.' };
+  }
+  const meta = hydrateSurvivorSave(JSON.stringify({ version: 1, survivor: raw }));
+  return { ok: true, meta };
+}
+

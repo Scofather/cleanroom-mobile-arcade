@@ -25,7 +25,8 @@ import {
   serializeArpgSave,
   hydrateArpgSave,
   serializeSurvivorSave,
-  hydrateSurvivorSave
+  hydrateSurvivorSave,
+  parseSurvivorSaveImport
 } from '../src/save-storage.mjs';
 import {
   createInitialSurvivorMeta,
@@ -136,6 +137,36 @@ test('Survivor meta save serialization round-trips gold, blueprints, selectedWea
   }
 });
 
+test('parseSurvivorSaveImport accepts valid exported JSON, rejects corrupt/wrong-schema payloads, and Outbreak MainActivity avoids stale hardcoded versions', () => {
+  let meta = createInitialSurvivorMeta();
+  meta = selectPrimaryWeapon(meta, 'kunai').meta;
+  meta = { ...meta, gold: 1234, blueprints: 9, highestChapterUnlocked: 3, victories: 2, totalKills: 912 };
+  const exported = serializeSurvivorSave(meta);
+
+  const okRes = parseSurvivorSaveImport(exported);
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.meta.gold, 1234);
+  assert.equal(okRes.meta.blueprints, 9);
+  assert.equal(okRes.meta.selectedWeaponId, 'kunai');
+  assert.equal(okRes.meta.highestChapterUnlocked, 3);
+  assert.equal(okRes.meta.victories, 2);
+  assert.equal(okRes.meta.totalKills, 912);
+
+  // Also reject invalid/corrupt/negative/wrong-version inputs strictly
+  for (const bad of ['', '   ', '{broken', '[]', '123', '{}', '{"version":2,"survivor":{"gold":100}}', '{"version":1,"survivor":{"gold":-5}}', '{"gold":"abc"}']) {
+    const res = parseSurvivorSaveImport(bad);
+    assert.equal(res.ok, false, `Expected invalid import rejection for: ${bad}`);
+    assert.equal(typeof res.error, 'string');
+  }
+
+  const mainJava = fs.readFileSync(
+    path.join(ROOT, 'android', 'outbreakprotocol', 'src', 'com', 'cleanroomarcade', 'outbreakprotocol', 'MainActivity.java'),
+    'utf8'
+  );
+  assert.equal(/\\"version\\":\\"\d+\.\d+\.\d+\\"/.test(mainJava), false, 'MainActivity.getAppInfo() must not hardcode a stale version string');
+  assert.equal(mainJava.includes('getPackageInfo'), true, 'MainActivity.getAppInfo() should read versionName dynamically from PackageManager');
+});
+
 function extractCssClassSelectors(cssText) {
   const classes = new Set();
   for (const m of cssText.matchAll(/\.([a-zA-Z_][a-zA-Z0-9_-]*)/g)) {
@@ -182,9 +213,9 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
 
 test('all three signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
   const apks = [
-    path.join(ROOT, 'apks', 'ApexShift-v1.4.0-release.apk'),
-    path.join(ROOT, 'apks', 'AbyssalRift-v1.4.0-release.apk'),
-    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.4.0-release.apk')
+    path.join(ROOT, 'apks', 'ApexShift-v1.4.1-release.apk'),
+    path.join(ROOT, 'apks', 'AbyssalRift-v1.4.1-release.apk'),
+    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.4.1-release.apk')
   ];
 
   for (const apkPath of apks) {

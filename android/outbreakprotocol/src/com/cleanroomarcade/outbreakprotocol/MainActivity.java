@@ -2,8 +2,12 @@ package com.cleanroomarcade.outbreakprotocol;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -212,8 +216,47 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean copyText(String text) {
+            if (text == null) return false;
+            try {
+                ClipboardManager cm = (ClipboardManager) appContext.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null) return false;
+                cm.setPrimaryClip(ClipData.newPlainText("Outbreak Protocol Save", text));
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean shareText(String title, String text) {
+            if (text == null || text.isEmpty()) return false;
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, title != null && !title.isEmpty() ? title : "Outbreak Protocol Save");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                Intent chooser = Intent.createChooser(send, title != null && !title.isEmpty() ? title : "Export Save JSON");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                appContext.startActivity(chooser);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public String getAppInfo() {
-            return "{\"package\":\"com.cleanroomarcade.outbreakprotocol\",\"version\":\"1.3.0\",\"sdk\":" + Build.VERSION.SDK_INT + "}";
+            String pkg = appContext.getPackageName();
+            String ver = "unknown";
+            try {
+                PackageInfo info = appContext.getPackageManager().getPackageInfo(pkg, 0);
+                if (info != null && info.versionName != null) {
+                    ver = info.versionName;
+                }
+            } catch (Throwable ignored) {
+            }
+            return "{\"package\":\"" + pkg + "\",\"version\":\"" + ver + "\",\"sdk\":" + Build.VERSION.SDK_INT + "}";
         }
     }
 }
