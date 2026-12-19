@@ -29,7 +29,17 @@ import {
   BLOKEMON_BUDDY_SHARD_METERS,
   cycleWeather,
   transferCreature,
-  claimQuestReward
+  claimQuestReward,
+  getCreatureSprite,
+  LEAGUE_RIVALS,
+  startLeagueBattle,
+  stepLeagueBattle,
+  leagueQuickAttack,
+  leagueChargeAttack,
+  leagueToggleShield,
+  leagueSwitchSlot,
+  closeLeagueBattle,
+  claimDailyCheckin
 } from './blokemons-engine.mjs';
 import {
   serializeBlokemonsSave,
@@ -174,9 +184,9 @@ function initBlokemonsApp() {
   }
   blkPersistSave(state);
 
-  // Sprite cache (all 8 species + trainer)
+  // Sprite cache (all 8 base + 4 bespoke evolved + trainer)
   const imgs = {};
-  for (const key of ['trainer', 'voltbox', 'mossbrick', 'hydromutt', 'kilnowl', 'signalfin', 'pigeonbolt', 'subwaymole', 'ironcrane']) {
+  for (const key of ['trainer', 'voltbox', 'mossbrick', 'hydromutt', 'kilnowl', 'signalfin', 'pigeonbolt', 'subwaymole', 'ironcrane', 'arcvault', 'bastionmoss', 'furnaceowl', 'titanframe']) {
     const im = new Image();
     im.src = `img/${key}.png`;
     imgs[key] = im;
@@ -625,7 +635,7 @@ function initBlokemonsApp() {
     dom.raidSub.textContent = `Time Left: ${Math.ceil(r.timeLeft)}s`;
     dom.raidBossHpText.textContent = `${Math.max(0, Math.round(r.bossHp))} / ${r.bossMaxHp}`;
     dom.raidBossHpFill.style.width = `${Math.max(0, Math.min(100, (r.bossHp / r.bossMaxHp) * 100))}%`;
-    dom.raidChampImg.src = `img/${champSpec.sprite}`;
+    dom.raidChampImg.src = `img/${getCreatureSprite({ speciesId: r.champSpeciesId, evolved: r.champEvolved })}`;
     dom.raidChampName.textContent = (r.champEvolved ? champSpec.evolvedName : champSpec.name).toUpperCase();
     dom.raidPlayerHpText.textContent = `${Math.max(0, Math.round(r.playerHp))} / ${r.playerMaxHp}`;
     dom.raidPlayerHpFill.style.width = `${Math.max(0, Math.min(100, (r.playerHp / r.playerMaxHp) * 100))}%`;
@@ -700,6 +710,129 @@ function initBlokemonsApp() {
     updateHud(true);
   });
 
+  // 3v3 Street League Arena
+  const lgDom = {
+    modal: blkEl('league-modal'),
+    title: blkEl('league-title'),
+    sub: blkEl('league-sub'),
+    rivalName: blkEl('league-rival-name'),
+    rivalHpText: blkEl('league-rival-hp-text'),
+    rivalHpFill: blkEl('league-rival-hp-fill'),
+    rivalPips: blkEl('league-rival-pips'),
+    rivalImg: blkEl('league-rival-img'),
+    playerName: blkEl('league-player-name'),
+    playerHpText: blkEl('league-player-hp-text'),
+    playerHpFill: blkEl('league-player-hp-fill'),
+    playerImg: blkEl('league-player-img'),
+    switchRow: blkEl('league-switch-row'),
+    msg: blkEl('league-msg'),
+    controls: blkEl('league-controls'),
+    shieldBtn: blkEl('btn-league-shield'),
+    chargeBtn: blkEl('btn-league-charge'),
+    result: blkEl('league-result'),
+    resultTitle: blkEl('league-result-title'),
+    resultDetail: blkEl('league-result-detail')
+  };
+
+  function openLeague(rivalIndex = 0) {
+    const res = startLeagueBattle(state, rivalIndex);
+    if (!res.ok) {
+      showMapToast(res.error);
+      return;
+    }
+    dom.hubModal.classList.add('is-hidden');
+    lgDom.modal.classList.remove('is-hidden');
+    refreshLeagueUi();
+  }
+
+  function refreshLeagueUi() {
+    const lg = state.league;
+    if (!lg) return;
+    const pf = lg.playerTeam[lg.playerActiveIdx];
+    const rf = lg.rivalTeam[lg.rivalActiveIdx];
+    lgDom.title.textContent = lg.rivalName.toUpperCase();
+    lgDom.sub.textContent = `${lg.rivalTitle} · Tier ${lg.rivalTier}`;
+    lgDom.rivalName.textContent = `${rf.name.toUpperCase()} · ${rf.element}`;
+    lgDom.rivalHpText.textContent = `${Math.max(0, Math.round(rf.hp))} / ${rf.maxHp}`;
+    lgDom.rivalHpFill.style.width = `${Math.max(0, Math.min(100, (rf.hp / rf.maxHp) * 100))}%`;
+    lgDom.rivalImg.src = `img/${rf.sprite}`;
+    lgDom.rivalPips.innerHTML = lg.rivalTeam.map((m) => `<span class="league-pip ${m.hp <= 0 ? 'is-ko' : ''}"></span>`).join('');
+
+    lgDom.playerName.textContent = `${pf.name.toUpperCase()} · ${pf.element}`;
+    lgDom.playerHpText.textContent = `${Math.max(0, Math.round(pf.hp))} / ${pf.maxHp}`;
+    lgDom.playerHpFill.style.width = `${Math.max(0, Math.min(100, (pf.hp / pf.maxHp) * 100))}%`;
+    lgDom.playerImg.src = `img/${pf.sprite}`;
+    lgDom.switchRow.innerHTML = lg.playerTeam.map((m, idx) =>
+      `<button type="button" class="switch-btn ${idx === lg.playerActiveIdx ? 'is-active' : ''}" data-lslot="${idx}" ${m.hp <= 0 ? 'disabled' : ''}>${m.name}</button>`
+    ).join('');
+
+    lgDom.msg.textContent = lg.lastMsg;
+    lgDom.shieldBtn.textContent = lg.shieldArmed ? `ARMED (${lg.playerShields})` : `Shield (${lg.playerShields})`;
+    lgDom.shieldBtn.classList.toggle('btn-shield-armed', lg.shieldArmed);
+    lgDom.shieldBtn.disabled = lg.playerShields <= 0 || lg.status !== 'active';
+    lgDom.chargeBtn.disabled = lg.playerCharge < 100 || lg.status !== 'active';
+    lgDom.chargeBtn.textContent = lg.playerCharge >= 100 ? 'OVERCHARGE!' : `Charge ${Math.round(lg.playerCharge)}%`;
+
+    if (lg.status === 'victory' || lg.status === 'defeat') {
+      lgDom.controls.classList.add('is-hidden');
+      lgDom.result.classList.remove('is-hidden');
+      if (lg.status === 'victory' && lg.reward) {
+        const orbTxt = Object.entries(lg.reward.orbs || {}).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' ');
+        lgDom.resultTitle.textContent = 'LEAGUE VICTORY!';
+        lgDom.resultDetail.textContent = `+${lg.reward.fluxGain} Flux ${orbTxt} · +1 Trophy`;
+      } else {
+        lgDom.resultTitle.textContent = 'MATCH LOST';
+        lgDom.resultDetail.textContent = 'Evolve your squad or exploit elemental counters!';
+      }
+    } else {
+      lgDom.controls.classList.remove('is-hidden');
+      lgDom.result.classList.add('is-hidden');
+    }
+  }
+
+  function doLeagueStrike() {
+    if (!state.league || state.league.status !== 'active') return;
+    const r = leagueQuickAttack(state);
+    if (r.ok) {
+      blkBridgeHaptic('light');
+      blkAudio.tone(r.mult > 1.1 ? 360 : 250, 0.08, 'square', 0.05, 60);
+      refreshLeagueUi();
+    }
+  }
+  blkEl('league-stage').addEventListener('click', doLeagueStrike);
+  blkEl('btn-league-strike').addEventListener('click', doLeagueStrike);
+  blkEl('btn-league-shield').addEventListener('click', () => {
+    if (leagueToggleShield(state).ok) {
+      blkBridgeHaptic('medium');
+      refreshLeagueUi();
+    }
+  });
+  blkEl('btn-league-charge').addEventListener('click', () => {
+    const r = leagueChargeAttack(state);
+    if (r.ok) {
+      blkBridgeHaptic('heavy');
+      blkAudio.tone(200, 0.24, 'sawtooth', 0.08, 300);
+      refreshLeagueUi();
+    }
+  });
+  lgDom.switchRow.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-lslot]');
+    if (!b) return;
+    if (leagueSwitchSlot(state, Number(b.dataset.lslot)).ok) {
+      blkBridgeHaptic('light');
+      refreshLeagueUi();
+    }
+  });
+  const closeLeagueUi = () => {
+    closeLeagueBattle(state);
+    lgDom.modal.classList.add('is-hidden');
+    blkPersistSave(state);
+    updateHud(true);
+    openHub('quests');
+  };
+  blkEl('btn-league-exit').addEventListener('click', closeLeagueUi);
+  blkEl('btn-league-done').addEventListener('click', closeLeagueUi);
+
   let squadSort = 'cp';
 
   // Hub modal (Squad, Dex, Eggs, Quests, Bag)
@@ -731,16 +864,18 @@ function initBlokemonsApp() {
       dom.hubContent.innerHTML = sortBar + sorted.map((c) => {
         const spec = BLOKEMON_SPECIES[c.speciesId];
         const name = getDisplayName(c);
+        const spriteFile = getCreatureSprite(c);
         const shards = state.meta.shards[c.speciesId] || 0;
         const pCost = getPowerUpCost(c);
         const isChamp = c.uid === state.activeCreatureUid;
         const gildedTag = c.shiny ? '<span class="gilded-badge">★ GILDED</span>' : '';
+        const evoTag = c.evolved ? '<span class="evo-chip">EVO</span>' : '';
         const canRelease = state.roster.length > 1;
         return `
           <div class="hub-card ${isChamp ? 'is-active' : ''}">
-            <img class="hub-sprite" src="img/${spec.sprite}" alt="${name}" />
+            <img class="hub-sprite" src="img/${spriteFile}" alt="${name}" />
             <div class="hub-card-body">
-              <div class="hub-card-title">${name}${gildedTag} · CP ${c.cp}</div>
+              <div class="hub-card-title">${name}${evoTag}${gildedTag} · CP ${c.cp}</div>
               <div class="hub-card-meta">LV ${c.level} · IV ${c.iv}/15 · ${spec.element} · Shards: ${shards}</div>
               ${isChamp ? `<div class="buddy-progress tabular">Buddy walk: ${buddyM} / ${BLOKEMON_BUDDY_SHARD_METERS}m → +1 ${spec.name} Shard</div>` : ''}
               <div class="hub-card-actions">
@@ -790,8 +925,32 @@ function initBlokemonsApp() {
         }).join('');
       }
     } else if (activeHubTab === 'quests') {
+      const today = new Date().toISOString().slice(0, 10);
+      const claimedToday = state.meta.lastCheckinDate === today;
+      const streakDay = state.meta.dailyStreak || 0;
+      const dailyCard = `
+        <div class="checkin-card">
+          <div>
+            <div class="hub-card-title">Daily Street Streak · Day ${streakDay}/7</div>
+            <div class="hub-card-meta">${claimedToday ? 'Claimed today! Return tomorrow.' : 'Claim Flux, Orbs & Day-7 Apex Pack!'}</div>
+          </div>
+          <button type="button" class="mini-btn mini-btn-amber" data-act="checkin" ${claimedToday ? 'disabled' : ''}>${claimedToday ? 'Done' : 'Claim'}</button>
+        </div>`;
+
+      const trophies = state.meta.leagueTrophies || 0;
+      const leagueList = `
+        <div class="section-label">Street League 3v3 · Trophies: ${trophies}</div>` +
+        LEAGUE_RIVALS.map((riv, idx) => `
+          <div class="hub-card">
+            <div class="hub-card-body">
+              <div class="hub-card-title">T${riv.tier}: ${riv.name}</div>
+              <div class="hub-card-meta">${riv.title} · Reward: +${riv.rewardFlux}F</div>
+            </div>
+            <button type="button" class="mini-btn mini-btn-emerald" data-act="league" data-ridx="${idx}">Battle</button>
+          </div>`).join('');
+
       const quests = Array.isArray(state.meta.quests) ? state.meta.quests : [];
-      dom.hubContent.innerHTML = quests.map((q) => {
+      dom.hubContent.innerHTML = dailyCard + '<div class="section-label">Field Research Quests</div>' + quests.map((q) => {
         const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
         const done = q.progress >= q.target;
         const orbReward = Object.entries(q.rewardOrbs || {}).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' ');
@@ -805,7 +964,7 @@ function initBlokemonsApp() {
               ${done ? `<div class="hub-card-actions"><button type="button" class="mini-btn mini-btn-amber" data-act="claim-quest" data-quest="${q.id}">Claim Reward</button></div>` : ''}
             </div>
           </div>`;
-      }).join('');
+      }).join('') + leagueList;
     } else {
       dom.hubContent.innerHTML = `
         <div class="bag-grid">
@@ -891,6 +1050,20 @@ function initBlokemonsApp() {
       } else {
         showMapToast(r.error);
       }
+    } else if (act === 'checkin') {
+      const r = claimDailyCheckin(state, new Date().toISOString().slice(0, 10));
+      if (r.ok) {
+        blkBridgeHaptic('double');
+        blkAudio.tone(660, 0.22, 'triangle', 0.1, 240);
+        showMapToast(`Day ${r.streak} Bonus: +${r.fluxGain} Flux · +${r.basicGain} Orbs!`);
+        blkPersistSave(state);
+        updateHud(true);
+        renderHub();
+      } else {
+        showMapToast(r.error);
+      }
+    } else if (act === 'league') {
+      openLeague(Number(btn.dataset.ridx) || 0);
     } else if (act === 'incubate') {
       incubateEgg(state, btn.dataset.egg);
       blkBridgeHaptic('light');
@@ -1038,6 +1211,11 @@ function initBlokemonsApp() {
     }
     if (!dom.hubModal.classList.contains('is-hidden')) {
       dom.hubModal.classList.add('is-hidden');
+      return 'handled';
+    }
+    if (!lgDom.modal.classList.contains('is-hidden')) {
+      closeLeagueBattle(state);
+      lgDom.modal.classList.add('is-hidden');
       return 'handled';
     }
     if (!dom.raidModal.classList.contains('is-hidden')) {
@@ -1193,7 +1371,8 @@ function initBlokemonsApp() {
     // Draw Buddy Walk Partner trailing behind trainer
     const buddyCreature = state.roster.find((c) => c.uid === state.activeCreatureUid);
     if (buddyCreature && state.buddy) {
-      const bImg = imgs[buddyCreature.speciesId];
+      const bKey = getCreatureSprite(buddyCreature).replace('.png', '');
+      const bImg = imgs[bKey] || imgs[buddyCreature.speciesId];
       const bsx = toScreenX(state.buddy.x);
       const bsy = toScreenY(state.buddy.y);
       const bbob = Math.sin(state.buddy.bobPhase) * 3;
@@ -1441,7 +1620,11 @@ function initBlokemonsApp() {
     hasEncounter: Boolean(state.encounter),
     encounterPhase: state.encounter?.phase || null,
     hasRaid: Boolean(state.raid),
-    raidStatus: state.raid?.status || null
+    raidStatus: state.raid?.status || null,
+    hasLeague: Boolean(state.league),
+    leagueStatus: state.league?.status || null,
+    leagueTrophies: state.meta.leagueTrophies || 0,
+    dailyStreak: state.meta.dailyStreak || 0
   });
 
   // Main 60Hz fixed-timestep loop
@@ -1472,6 +1655,9 @@ function initBlokemonsApp() {
           }
           refreshEncounterUi();
         }
+      } else if (state.league) {
+        stepLeagueBattle(state, BLK_FIXED_DT);
+        refreshLeagueUi();
       } else if (state.raid) {
         stepRaidBattle(state, BLK_FIXED_DT);
         refreshRaidUi();

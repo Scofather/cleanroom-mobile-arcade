@@ -155,6 +155,56 @@
     </div>
   </div>
 
+  <!-- 3v3 Street League Battle Modal -->
+  <div id="league-modal" class="modal-backdrop encounter-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Street League Battle">
+    <div class="encounter-shell">
+      <div class="enc-top">
+        <div>
+          <div id="league-title" class="enc-name cyan-text">COURIER KIP</div>
+          <div id="league-sub" class="enc-meta tabular">Crosswalk Rookie · Tier 1</div>
+        </div>
+        <button id="btn-league-exit" type="button" class="btn-ghost">Leave</button>
+      </div>
+
+      <div class="raid-hp-box">
+        <div class="raid-hp-row">
+          <span id="league-rival-name">PIGEONBOLT</span>
+          <span id="league-rival-hp-text" class="tabular">100 / 100</span>
+        </div>
+        <div class="raid-hp-track"><div id="league-rival-hp-fill" class="raid-boss-fill"></div></div>
+        <div id="league-rival-pips" class="league-pips"></div>
+      </div>
+
+      <div id="league-msg" class="raid-msg">Tap arena to strike · Shield Overcharges!</div>
+
+      <div class="raid-stage league-stage" id="league-stage">
+        <img id="league-rival-img" class="raid-boss-img" src="img/pigeonbolt.png" alt="Rival Blokemon" />
+        <img id="league-player-img" class="raid-champ-img" src="img/voltbox.png" alt="Player Blokemon" />
+      </div>
+
+      <div class="raid-hp-box">
+        <div class="raid-hp-row">
+          <span id="league-player-name">VOLTBOX</span>
+          <span id="league-player-hp-text" class="tabular">100 / 100</span>
+        </div>
+        <div class="raid-hp-track"><div id="league-player-hp-fill" class="raid-player-fill"></div></div>
+        <div id="league-switch-row" class="league-switch-row"></div>
+      </div>
+
+      <div id="league-controls" class="raid-actions">
+        <button id="btn-league-shield" type="button" class="btn-secondary">Shield (2)</button>
+        <button id="btn-league-strike" type="button" class="btn-strike">Strike</button>
+        <button id="btn-league-charge" type="button" class="btn-charge" disabled>Charge 0%</button>
+      </div>
+
+      <div id="league-result" class="enc-result is-hidden">
+        <div id="league-result-title" class="enc-result-title">VICTORY!</div>
+        <div id="league-result-detail" class="enc-result-detail tabular">+280 Flux · +2 Ultra Orbs</div>
+        <button id="btn-league-done" type="button" class="btn-primary">Return to League</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Dex / Squad / Eggs / Bag Modal -->
   <div id="hub-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Squad and Hub">
     <div class="modal-panel hub-panel">

@@ -213,10 +213,10 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
 
 test('all four signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
   const apks = [
-    path.join(ROOT, 'apks', 'ApexShift-v1.6.0-release.apk'),
-    path.join(ROOT, 'apks', 'AbyssalRift-v1.6.0-release.apk'),
-    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.6.0-release.apk'),
-    path.join(ROOT, 'apks', 'Blokemons-v1.6.0-release.apk')
+    path.join(ROOT, 'apks', 'ApexShift-v1.7.0-release.apk'),
+    path.join(ROOT, 'apks', 'AbyssalRift-v1.7.0-release.apk'),
+    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.7.0-release.apk'),
+    path.join(ROOT, 'apks', 'Blokemons-v1.7.0-release.apk')
   ];
 
   const blkMainJava = fs.readFileSync(

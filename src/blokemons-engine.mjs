@@ -10,6 +10,7 @@ export const BLOKEMON_SPECIES = {
     color: '#0ea5e9',
     accent: '#fbbf24',
     sprite: 'voltbox.png',
+    evolvedSprite: 'arcvault.png',
     baseCp: 320,
     baseHp: 82,
     baseAtk: 18,
@@ -28,6 +29,7 @@ export const BLOKEMON_SPECIES = {
     color: '#10b981',
     accent: '#d97706',
     sprite: 'mossbrick.png',
+    evolvedSprite: 'bastionmoss.png',
     baseCp: 360,
     baseHp: 108,
     baseAtk: 15,
@@ -64,6 +66,7 @@ export const BLOKEMON_SPECIES = {
     color: '#f97316',
     accent: '#facc15',
     sprite: 'kilnowl.png',
+    evolvedSprite: 'furnaceowl.png',
     baseCp: 410,
     baseHp: 88,
     baseAtk: 21,
@@ -136,6 +139,7 @@ export const BLOKEMON_SPECIES = {
     color: '#f59e0b',
     accent: '#22d3ee',
     sprite: 'ironcrane.png',
+    evolvedSprite: 'titanframe.png',
     baseCp: 690,
     baseHp: 148,
     baseAtk: 28,
@@ -401,6 +405,7 @@ export function createBlokemonsState({ seed = 1337 } = {}) {
     activeCreatureUid: null,
     encounter: null,
     raid: null,
+    league: null,
     lastEvent: null,
     meta: {
       xp: 0,
@@ -408,9 +413,14 @@ export function createBlokemonsState({ seed = 1337 } = {}) {
       distanceMeters: 0,
       buddyMeters: 0,
       caughtCount: 1,
+      catchStreak: 0,
       beaconsSpun: 0,
       raidsWon: 0,
       raidTier: 1,
+      leagueTrophies: 0,
+      leagueUnlockedTier: 1,
+      dailyStreak: 0,
+      lastCheckinDate: '',
       orbs: { basic: 18, ultra: 5, apex: 2 },
       berries: { sweet: 4, gold: 2 },
       shards,
@@ -1004,24 +1014,29 @@ export function startRaidBattle(state) {
 export function raidQuickAttack(state) {
   const r = state.raid;
   if (!r || r.status !== 'active') return { ok: false };
-  const dmg = Math.max(8, Math.round(r.champAtk * (0.95 + state._rng() * 0.2)));
+  const atkElem = (BLOKEMON_SPECIES[r.champSpeciesId] || BLOKEMON_SPECIES.voltbox).element;
+  const mult = getTypeMultiplier(atkElem, 'Steel');
+  const dmg = Math.max(8, Math.round(r.champAtk * mult * (0.95 + state._rng() * 0.2)));
   r.bossHp = Math.max(0, r.bossHp - dmg);
   r.charge = Math.min(100, r.charge + 18);
   r.flashBoss = 0.14;
+  if (mult > 1.1) r.lastMsg = `SUPER EFFECTIVE! -${dmg} HP`;
   if (r.bossHp <= 0) blkResolveRaidVictory(state);
-  return { ok: true, dmg };
+  return { ok: true, dmg, mult };
 }
 
 export function raidChargeAttack(state) {
   const r = state.raid;
   if (!r || r.status !== 'active' || r.charge < 100) return { ok: false };
-  const dmg = Math.round(r.champAtk * 4.4);
+  const atkElem = (BLOKEMON_SPECIES[r.champSpeciesId] || BLOKEMON_SPECIES.voltbox).element;
+  const mult = getTypeMultiplier(atkElem, 'Steel');
+  const dmg = Math.round(r.champAtk * 4.4 * mult);
   r.charge = 0;
   r.bossHp = Math.max(0, r.bossHp - dmg);
   r.flashBoss = 0.28;
-  r.lastMsg = `OVERCHARGE! -${dmg} HP`;
+  r.lastMsg = mult > 1.1 ? `SUPER OVERCHARGE! -${dmg} HP` : `OVERCHARGE! -${dmg} HP`;
   if (r.bossHp <= 0) blkResolveRaidVictory(state);
-  return { ok: true, dmg };
+  return { ok: true, dmg, mult };
 }
 
 export function raidDodge(state) {
@@ -1103,3 +1118,298 @@ export function getDisplayName(creature) {
   const spec = BLOKEMON_SPECIES[creature.speciesId] || BLOKEMON_SPECIES.voltbox;
   return creature.evolved ? spec.evolvedName : spec.name;
 }
+
+export function getCreatureSprite(creature) {
+  const spec = BLOKEMON_SPECIES[creature?.speciesId] || BLOKEMON_SPECIES.voltbox;
+  if (creature?.evolved && spec.evolvedSprite) return spec.evolvedSprite;
+  return spec.sprite;
+}
+
+const BLK_TYPE_CHART = {
+  Spark: { strong: ['Hydro', 'Aero'], weak: ['Stone', 'Brick'] },
+  Hydro: { strong: ['Ember', 'Stone'], weak: ['Spark', 'Neon'] },
+  Ember: { strong: ['Brick', 'Steel'], weak: ['Hydro', 'Stone'] },
+  Brick: { strong: ['Hydro', 'Spark'], weak: ['Ember', 'Aero'] },
+  Steel: { strong: ['Stone', 'Aero'], weak: ['Ember', 'Neon'] },
+  Neon: { strong: ['Hydro', 'Steel'], weak: ['Stone'] },
+  Aero: { strong: ['Brick', 'Ember'], weak: ['Spark', 'Steel'] },
+  Stone: { strong: ['Spark', 'Ember'], weak: ['Hydro', 'Steel'] }
+};
+
+export function getTypeMultiplier(atkElem, defElem) {
+  const entry = BLK_TYPE_CHART[atkElem];
+  if (!entry) return 1.0;
+  if (entry.strong.includes(defElem)) return 1.35;
+  if (entry.weak.includes(defElem)) return 0.75;
+  return 1.0;
+}
+
+export const LEAGUE_RIVALS = [
+  {
+    id: 'kip',
+    tier: 1,
+    name: 'Courier Kip',
+    title: 'Crosswalk Rookie',
+    rewardFlux: 280,
+    rewardOrbs: { ultra: 2 },
+    team: [
+      { speciesId: 'pigeonbolt', level: 3, evolved: false },
+      { speciesId: 'voltbox', level: 4, evolved: false },
+      { speciesId: 'hydromutt', level: 4, evolved: false }
+    ]
+  },
+  {
+    id: 'maya',
+    tier: 2,
+    name: 'Signal Maya',
+    title: 'Neon Strategist',
+    rewardFlux: 420,
+    rewardOrbs: { ultra: 2, apex: 1 },
+    team: [
+      { speciesId: 'signalfin', level: 6, evolved: false },
+      { speciesId: 'hydromutt', level: 6, evolved: false },
+      { speciesId: 'mossbrick', level: 7, evolved: false }
+    ]
+  },
+  {
+    id: 'jax',
+    tier: 3,
+    name: 'Foundry Jax',
+    title: 'Subway Bruiser',
+    rewardFlux: 600,
+    rewardOrbs: { apex: 2 },
+    team: [
+      { speciesId: 'subwaymole', level: 8, evolved: false },
+      { speciesId: 'kilnowl', level: 9, evolved: true },
+      { speciesId: 'voltbox', level: 9, evolved: true }
+    ]
+  },
+  {
+    id: 'vance',
+    tier: 4,
+    name: 'Boss Vance',
+    title: 'District Champion',
+    rewardFlux: 900,
+    rewardOrbs: { apex: 3 },
+    team: [
+      { speciesId: 'mossbrick', level: 11, evolved: true },
+      { speciesId: 'kilnowl', level: 11, evolved: true },
+      { speciesId: 'ironcrane', level: 12, evolved: true }
+    ]
+  }
+];
+
+function blkToBattleFighter(c) {
+  const spec = BLOKEMON_SPECIES[c.speciesId] || BLOKEMON_SPECIES.voltbox;
+  return {
+    uid: c.uid,
+    speciesId: spec.id,
+    name: c.evolved ? spec.evolvedName : spec.name,
+    element: spec.element,
+    sprite: getCreatureSprite(c),
+    evolved: Boolean(c.evolved),
+    shiny: Boolean(c.shiny),
+    cp: c.cp,
+    atk: c.atk,
+    hp: c.maxHp,
+    maxHp: c.maxHp
+  };
+}
+
+export function startLeagueBattle(state, rivalIndex = 0) {
+  if (!state.roster || state.roster.length === 0) {
+    return { ok: false, error: 'Catch a Blokemon first.' };
+  }
+  const rival = LEAGUE_RIVALS[Math.max(0, Math.min(LEAGUE_RIVALS.length - 1, rivalIndex))];
+  const sorted = [...state.roster].sort((a, b) => b.cp - a.cp);
+  const playerTeam = sorted.slice(0, 3).map(blkToBattleFighter);
+  const rivalTeam = rival.team.map((specItem, idx) => {
+    const stats = computeBlokemonStats(specItem.speciesId, specItem.level, 10, specItem.evolved);
+    return blkToBattleFighter({
+      uid: `rival_${rival.id}_${idx}`,
+      speciesId: specItem.speciesId,
+      level: specItem.level,
+      iv: 10,
+      evolved: specItem.evolved,
+      shiny: false,
+      cp: stats.cp,
+      maxHp: stats.maxHp,
+      atk: stats.atk
+    });
+  });
+
+  state.league = {
+    rivalId: rival.id,
+    rivalName: rival.name,
+    rivalTitle: rival.title,
+    rivalTier: rival.tier,
+    rewardFlux: rival.rewardFlux,
+    rewardOrbs: { ...rival.rewardOrbs },
+    playerTeam,
+    rivalTeam,
+    playerActiveIdx: 0,
+    rivalActiveIdx: 0,
+    playerCharge: 0,
+    rivalCharge: 0,
+    playerShields: 2,
+    rivalShields: 1,
+    shieldArmed: false,
+    rivalAttackTimer: 1.5,
+    status: 'active',
+    lastMsg: `VS ${rival.name} · Tap to strike!`,
+    reward: null
+  };
+  return { ok: true, league: state.league };
+}
+
+function blkFirstAlive(team) {
+  return team.findIndex((f) => f.hp > 0);
+}
+
+function blkCheckLeagueEnd(state) {
+  const lg = state.league;
+  if (!lg || lg.status !== 'active') return;
+  if (lg.rivalTeam[lg.rivalActiveIdx].hp <= 0) {
+    const nextR = blkFirstAlive(lg.rivalTeam);
+    if (nextR === -1) {
+      lg.status = 'victory';
+      state.meta.flux += lg.rewardFlux;
+      state.meta.xp += 300;
+      state.meta.leagueTrophies = (state.meta.leagueTrophies || 0) + 1;
+      state.meta.leagueUnlockedTier = Math.max(state.meta.leagueUnlockedTier || 1, Math.min(LEAGUE_RIVALS.length, lg.rivalTier + 1));
+      for (const [k, v] of Object.entries(lg.rewardOrbs || {})) {
+        state.meta.orbs[k] = (state.meta.orbs[k] || 0) + v;
+      }
+      lg.reward = { fluxGain: lg.rewardFlux, orbs: { ...lg.rewardOrbs } };
+      lg.lastMsg = `VICTORY! Defeated ${lg.rivalName}!`;
+      return;
+    }
+    lg.rivalActiveIdx = nextR;
+    lg.lastMsg = `${lg.rivalName} sends ${lg.rivalTeam[nextR].name}!`;
+  }
+  if (lg.playerTeam[lg.playerActiveIdx].hp <= 0) {
+    const nextP = blkFirstAlive(lg.playerTeam);
+    if (nextP === -1) {
+      lg.status = 'defeat';
+      lg.lastMsg = `${lg.rivalName} wins this match!`;
+      return;
+    }
+    lg.playerActiveIdx = nextP;
+    lg.playerCharge = Math.round(lg.playerCharge * 0.5);
+    lg.lastMsg = `Go, ${lg.playerTeam[nextP].name}!`;
+  }
+}
+
+export function leagueToggleShield(state) {
+  const lg = state.league;
+  if (!lg || lg.status !== 'active') return { ok: false };
+  if (lg.playerShields <= 0) return { ok: false, error: 'No shields left.' };
+  lg.shieldArmed = !lg.shieldArmed;
+  lg.lastMsg = lg.shieldArmed ? 'SHIELD ARMED!' : 'Shield lowered.';
+  return { ok: true, shieldArmed: lg.shieldArmed };
+}
+
+export function leagueSwitchSlot(state, idx) {
+  const lg = state.league;
+  if (!lg || lg.status !== 'active') return { ok: false };
+  if (idx < 0 || idx >= lg.playerTeam.length || lg.playerTeam[idx].hp <= 0) return { ok: false };
+  lg.playerActiveIdx = idx;
+  lg.lastMsg = `Switched to ${lg.playerTeam[idx].name}!`;
+  return { ok: true, idx };
+}
+
+export function leagueQuickAttack(state) {
+  const lg = state.league;
+  if (!lg || lg.status !== 'active') return { ok: false };
+  const pf = lg.playerTeam[lg.playerActiveIdx];
+  const rf = lg.rivalTeam[lg.rivalActiveIdx];
+  const mult = getTypeMultiplier(pf.element, rf.element);
+  const dmg = Math.max(6, Math.round(pf.atk * 0.9 * mult));
+  rf.hp = Math.max(0, rf.hp - dmg);
+  lg.playerCharge = Math.min(100, lg.playerCharge + 22);
+  if (mult > 1.1) lg.lastMsg = `SUPER EFFECTIVE! -${dmg}`;
+  else if (mult < 0.9) lg.lastMsg = `Resisted · -${dmg}`;
+  blkCheckLeagueEnd(state);
+  return { ok: true, dmg, mult };
+}
+
+export function leagueChargeAttack(state) {
+  const lg = state.league;
+  if (!lg || lg.status !== 'active' || lg.playerCharge < 100) return { ok: false };
+  const pf = lg.playerTeam[lg.playerActiveIdx];
+  const rf = lg.rivalTeam[lg.rivalActiveIdx];
+  const mult = getTypeMultiplier(pf.element, rf.element);
+  lg.playerCharge = 0;
+  let dmg = Math.round(pf.atk * 3.8 * mult);
+  if (lg.rivalShields > 0 && state._rng() < 0.55) {
+    lg.rivalShields -= 1;
+    dmg = Math.round(dmg * 0.15);
+    lg.lastMsg = `${lg.rivalName} SHIELDED! -${dmg}`;
+  } else {
+    lg.lastMsg = mult > 1.1 ? `SUPER OVERCHARGE! -${dmg}` : `OVERCHARGE! -${dmg}`;
+  }
+  rf.hp = Math.max(0, rf.hp - dmg);
+  blkCheckLeagueEnd(state);
+  return { ok: true, dmg, mult };
+}
+
+export function stepLeagueBattle(state, dt) {
+  const lg = state.league;
+  if (!lg || lg.status !== 'active') return;
+  const stepDt = Math.max(0, Math.min(0.25, Number(dt) || 0));
+  lg.rivalAttackTimer -= stepDt;
+  if (lg.rivalAttackTimer <= 0) {
+    lg.rivalAttackTimer = 1.45;
+    const pf = lg.playerTeam[lg.playerActiveIdx];
+    const rf = lg.rivalTeam[lg.rivalActiveIdx];
+    const mult = getTypeMultiplier(rf.element, pf.element);
+    lg.rivalCharge = Math.min(100, lg.rivalCharge + 34);
+    let dmg = Math.round(rf.atk * 0.72 * mult);
+    let label = `${rf.name} hits -${dmg}`;
+    if (lg.rivalCharge >= 100) {
+      lg.rivalCharge = 0;
+      dmg = Math.round(rf.atk * 2.4 * mult);
+      if (lg.shieldArmed && lg.playerShields > 0) {
+        lg.shieldArmed = false;
+        lg.playerShields -= 1;
+        dmg = Math.round(dmg * 0.15);
+        label = `SHIELDED OVERCHARGE! -${dmg}`;
+      } else {
+        label = `${rf.name} OVERCHARGE! -${dmg}`;
+      }
+    }
+    pf.hp = Math.max(0, pf.hp - dmg);
+    lg.lastMsg = label;
+    blkCheckLeagueEnd(state);
+  }
+}
+
+export function closeLeagueBattle(state) {
+  state.league = null;
+}
+
+export function claimDailyCheckin(state, dateStr) {
+  const today = typeof dateStr === 'string' && dateStr.length >= 10 ? dateStr.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  if (state.meta.lastCheckinDate === today) {
+    return { ok: false, error: 'Already claimed today!' };
+  }
+  const nextStreak = ((state.meta.dailyStreak || 0) % 7) + 1;
+  state.meta.dailyStreak = nextStreak;
+  state.meta.lastCheckinDate = today;
+
+  const fluxGain = 150 + nextStreak * 65;
+  const basicGain = 4 + Math.min(6, nextStreak);
+  const ultraGain = nextStreak >= 3 ? 1 : 0;
+  const apexGain = nextStreak === 7 ? 1 : 0;
+  const goldBerry = nextStreak === 7 ? 1 : 0;
+
+  state.meta.flux += fluxGain;
+  state.meta.orbs.basic += basicGain;
+  state.meta.orbs.ultra += ultraGain;
+  state.meta.orbs.apex += apexGain;
+  state.meta.berries.gold += goldBerry;
+  state.meta.xp += 80 + nextStreak * 20;
+
+  return { ok: true, streak: nextStreak, fluxGain, basicGain, ultraGain, apexGain, goldBerry };
+}
+

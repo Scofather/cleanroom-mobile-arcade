@@ -26,7 +26,16 @@ import {
   WEATHER_TYPES,
   cycleWeather,
   transferCreature,
-  claimQuestReward
+  claimQuestReward,
+  getCreatureSprite,
+  getTypeMultiplier,
+  LEAGUE_RIVALS,
+  startLeagueBattle,
+  leagueQuickAttack,
+  leagueChargeAttack,
+  leagueToggleShield,
+  leagueSwitchSlot,
+  claimDailyCheckin
 } from '../src/blokemons-engine.mjs';
 import {
   serializeBlokemonsSave,
@@ -323,4 +332,73 @@ test('Field Research Quests track progress, award rewards on claim, and migrate 
   assert.equal(migrated.meta.shards.signalfin, 0);
   assert.equal(migrated.meta.buddyMeters, 0);
 });
+
+test('v1.7.0 evolved forms resolve distinct sprites for Arcvault, Bastionmoss, Furnaceowl, and Titanframe', () => {
+  assert.equal(getCreatureSprite({ speciesId: 'voltbox', evolved: false }), 'voltbox.png');
+  assert.equal(getCreatureSprite({ speciesId: 'voltbox', evolved: true }), 'arcvault.png');
+  assert.equal(getCreatureSprite({ speciesId: 'mossbrick', evolved: true }), 'bastionmoss.png');
+  assert.equal(getCreatureSprite({ speciesId: 'kilnowl', evolved: true }), 'furnaceowl.png');
+  assert.equal(getCreatureSprite({ speciesId: 'ironcrane', evolved: true }), 'titanframe.png');
+  // Non-bespoke evolutions fall back cleanly to base sprite
+  assert.equal(getCreatureSprite({ speciesId: 'signalfin', evolved: true }), 'signalfin.png');
+});
+
+test('Element effectiveness matrix boosts counter matchups and resists weak matchups', () => {
+  assert.equal(getTypeMultiplier('Spark', 'Hydro'), 1.35);
+  assert.equal(getTypeMultiplier('Ember', 'Steel'), 1.35);
+  assert.equal(getTypeMultiplier('Hydro', 'Ember'), 1.35);
+  assert.equal(getTypeMultiplier('Ember', 'Hydro'), 0.75);
+  assert.equal(getTypeMultiplier('Spark', 'Spark'), 1.0);
+});
+
+test('3v3 Street League supports shields, switching, super-effective strikes, and rival victory rewards', () => {
+  const state = createBlokemonsState({ seed: 99 });
+  assert.ok(LEAGUE_RIVALS.length >= 4);
+  // Ensure 3 creatures on player roster for 3v3 test
+  state.roster.push({ uid: 'p2', speciesId: 'kilnowl', level: 8, iv: 12, evolved: true, shiny: false, cp: 1200, maxHp: 210, atk: 42 });
+  state.roster.push({ uid: 'p3', speciesId: 'mossbrick', level: 7, iv: 11, evolved: false, shiny: false, cp: 750, maxHp: 180, atk: 24 });
+
+  const start = startLeagueBattle(state, 0);
+  assert.equal(start.ok, true);
+  assert.equal(state.league.playerTeam.length, 3);
+  assert.equal(state.league.rivalTeam.length, 3);
+  assert.equal(state.league.playerShields, 2);
+
+  assert.equal(leagueToggleShield(state).ok, true);
+  assert.equal(state.league.shieldArmed, true);
+
+  assert.equal(leagueSwitchSlot(state, 1).ok, true);
+  assert.equal(state.league.playerActiveIdx, 1);
+
+  const rHp0 = state.league.rivalTeam[0].hp;
+  assert.equal(leagueQuickAttack(state).ok, true);
+  assert.ok(state.league.rivalTeam[0].hp < rHp0);
+
+  // Sweep rival team via Overcharge
+  for (let i = 0; i < 3; i++) {
+    state.league.rivalActiveIdx = i;
+    state.league.rivalTeam[i].hp = 10;
+    state.league.playerCharge = 100;
+    leagueChargeAttack(state);
+  }
+  assert.equal(state.league.status, 'victory');
+  assert.ok(state.meta.leagueTrophies >= 1);
+});
+
+test('Daily street check-in claims streak bonus once per date and rejects duplicate same-day claim', () => {
+  const state = createBlokemonsState({ seed: 19 });
+  const flux0 = state.meta.flux;
+  const r1 = claimDailyCheckin(state, '2026-12-18');
+  assert.equal(r1.ok, true);
+  assert.equal(state.meta.dailyStreak, 1);
+  assert.ok(state.meta.flux > flux0);
+
+  const rDup = claimDailyCheckin(state, '2026-12-18');
+  assert.equal(rDup.ok, false);
+
+  const rNext = claimDailyCheckin(state, '2026-12-19');
+  assert.equal(rNext.ok, true);
+  assert.equal(state.meta.dailyStreak, 2);
+});
+
 

@@ -4,8 +4,8 @@ Clean-room original mobile arcade games featuring deterministic simulation engin
 
 ## Included Games
 
-1. **Blokemons** (`com.cleanroomarcade.blokemons`) — *Updated in v1.6.0 — District Expansion!*
-   - Clean-room 100% offline portrait **Street-Map Creature Catcher** with **8 original illustrated twilight city-block creatures** (`Voltbox → Arcvault`, `Mossbrick → Bastionmoss`, `Hydromutt → Turbomutt`, `Kilnowl → Furnaceowl`, `Signalfin → Beacondrift`, `Pigeonbolt → Stormwing`, `Subwaymole → Tunnelbore`, `Ironcrane → Titanframe`), **Buddy Walk** partner trailing you for bonus Core Shards every `180m`, **★ Gilded (Shiny)** variants (~5.5% wild / 8% egg hatch), rotating **Dynamic Weather** (`Clear Dusk`, `Neon Rain`, `Storm Surge`, `Ember Heat`) with elemental CP/Flux boosts & live particles, **3 rotating Field Research Quests**, **Squad Sort & Release**, **Supply Beacon** spinning, flick **curveball** captures into shrinking timing rings, distance **Egg** incubation & hatching, **Ironcrane Raid Tower** battles, and **offline JSON Save Export / Import** (with full v1.5.0 save migration) + dynamic `PackageManager` version reporting.
+1. **Blokemons** (`com.cleanroomarcade.blokemons`) — *Updated in v1.7.0 — Evolution & League Update!*
+   - Clean-room 100% offline portrait **Street-Map Creature Catcher** with **8 base + 4 bespoke evolved illustrated species** (**`Arcvault`**, **`Bastionmoss`**, **`Furnaceowl`**, **`Titanframe`** — 16 total forms!), **3-v-3 Street League** rival ladder (*Courier Kip*, *Signal Maya*, *Foundry Jax*, *Boss Vance*) with **Shields**, **Switching**, and an **8-Element Effectiveness Matrix** (`1.35× Super Effective` / `0.75× Resisted`, shared with **Raid Tower**), **Daily Street Streak** (Day 1–7 escalating rewards), **Buddy Walk** partner trailing you with its true evolved sprite for Core Shards every `180m`, **★ Gilded (Shiny)** variants, rotating **Dynamic Weather** (`Clear Dusk`, `Neon Rain`, `Storm Surge`, `Ember Heat`), **3 rotating Field Research Quests**, **Supply Beacons**, flick **curveball** captures, distance **Egg** hatching, **Squad Sort & Release**, and **offline JSON Save Export / Import** (backward-compatible with v1.5.0/v1.6.0 saves) + dynamic `PackageManager` version reporting.
 2. **Outbreak Protocol: Tactical Survivor** (`com.cleanroomarcade.outbreakprotocol`)
    - Clean-room 1-thumb portrait bullet-heaven survivor with **420-enemy spatial-hash swarms**, fast `runner` flankers, **Horde Rush** encirclement surges, kill-streak **Combo & Overdrive**, **60Hz fixed-timestep physics** with `prevX/prevY` render interpolation, pre-baked Canvas 2D renderer, pooled decals/particles/damage numbers, decoupled directional facing (`Shotgun → Vulcan Minigun`, `6-Shot Revolver → Dual Reaper`), `Kunai → Spirit Shuriken`, `Singularity Rifle → Gloom Nova` domes, `6×6` EVOs, `Destroyer` fusion, Boss Cages, Armory upgrades, and **offline JSON Save Export / Import**.
 3. **Apex Shift: Street Drag** (`com.cleanroom.apexshift`)
@@ -15,20 +15,20 @@ Clean-room original mobile arcade games featuring deterministic simulation engin
 
 ## Direct Android APK Downloads
 
-Download the latest signed Android APKs from the [GitHub Release v1.6.0](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.6.0) page or directly below:
+Download the latest signed Android APKs from the [GitHub Release v1.7.0](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.7.0) page or directly below:
 
-- **Blokemons (`Blokemons-v1.6.0-release.apk`)** — `833,880` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.6.0/apks/Blokemons-v1.6.0-release.apk`
-  - SHA-256: `1deccd35ffdc5d4990909dceb89e0ef40d636f610dbc256d2c620f8d8c9af1ab`
-- **Outbreak Protocol (`OutbreakProtocol-v1.6.0-release.apk`)** — `436,214` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.6.0/apks/OutbreakProtocol-v1.6.0-release.apk`
-  - SHA-256: `016ac04b5be1286bfefb364ef3848c6b6e3213d17ac7051a40e37e07b2a93c96`
-- **Apex Shift (`ApexShift-v1.6.0-release.apk`)** — `1,124,134` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.6.0/apks/ApexShift-v1.6.0-release.apk`
-  - SHA-256: `4f18ee8b6ac29659ad5ef08067ce21ce7bc488694407a49ea3c148f8825783cb`
-- **Abyssal Rift (`AbyssalRift-v1.6.0-release.apk`)** — `1,587,243` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.6.0/apks/AbyssalRift-v1.6.0-release.apk`
-  - SHA-256: `650da717917d655ae09a7c40192ca642d1f251729ec9d0640e2dcf77ba834758`
+- **Blokemons (`Blokemons-v1.7.0-release.apk`)** — `1,235,571` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.7.0/apks/Blokemons-v1.7.0-release.apk`
+  - SHA-256: `664cec23b40faed68842a95dba28ba8871bab85186b6c8b720c9346ff793c38c`
+- **Outbreak Protocol (`OutbreakProtocol-v1.7.0-release.apk`)** — `436,214` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.7.0/apks/OutbreakProtocol-v1.7.0-release.apk`
+  - SHA-256: `9523d19a29e99fa2acd8e2bd3c477b9ae8e750086db3d9e74f4b2e3a1f666fe2`
+- **Apex Shift (`ApexShift-v1.7.0-release.apk`)** — `1,124,134` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.7.0/apks/ApexShift-v1.7.0-release.apk`
+  - SHA-256: `ac3cc164a17ed5e2ea1534b20860cc5166feb52840cbfbf96a0ee80499c1a59d`
+- **Abyssal Rift (`AbyssalRift-v1.7.0-release.apk`)** — `1,587,243` bytes
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.7.0/apks/AbyssalRift-v1.7.0-release.apk`
+  - SHA-256: `ad6681d533096d41e9948b9cfd5903e5befc2c510e8b7efaa8c7a64db1c614a7`
 
 ## Installing on Android
 
