@@ -1099,4 +1099,45 @@ html, body {
   vertical-align: middle;
 }
 
+/* v1.8.0 District Biome & Dex Evolution Showcase */
+.district-pill {
+  position: absolute;
+  top: 38px;
+  left: 10px;
+  z-index: 10;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(9, 13, 20, 0.84);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #a7f3d0;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+}
+
+.dex-pair {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dex-arrow {
+  font-size: 11px;
+  font-weight: 900;
+  color: #64748b;
+}
+
+.hub-sprite-sm {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.hub-sprite-sm.is-locked {
+  filter: brightness(0) opacity(0.32);
+}
+
+
 

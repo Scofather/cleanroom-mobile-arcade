@@ -48,6 +48,7 @@ export const BLOKEMON_SPECIES = {
     color: '#38bdf8',
     accent: '#14b8a6',
     sprite: 'hydromutt.png',
+    evolvedSprite: 'turbomutt.png',
     baseCp: 345,
     baseHp: 94,
     baseAtk: 17,
@@ -279,12 +280,30 @@ function blkMakeCreature(state, speciesId, level, iv, evolved = false, shiny = f
   };
 }
 
-function blkRollWildSpecies(rng, weather) {
+export const DISTRICT_BIOMES = {
+  plaza: { id: 'plaza', name: 'Central Plaza', short: 'PLAZA', color: '#10b981', tint: 'rgba(16, 185, 129, 0.06)', boostedElements: ['Brick', 'Steel'] },
+  canal: { id: 'canal', name: 'Canal Pier', short: 'CANAL', color: '#38bdf8', tint: 'rgba(56, 189, 248, 0.09)', boostedElements: ['Hydro', 'Neon'] },
+  foundry: { id: 'foundry', name: 'Foundry Row', short: 'FOUNDRY', color: '#fb923c', tint: 'rgba(251, 146, 60, 0.09)', boostedElements: ['Ember', 'Stone'] },
+  skyline: { id: 'skyline', name: 'Skyline Roofs', short: 'SKYLINE', color: '#facc15', tint: 'rgba(250, 204, 21, 0.08)', boostedElements: ['Spark', 'Aero'] }
+};
+
+export function getDistrictAt(x, y) {
+  const nx = Number(x) || 0;
+  const ny = Number(y) || 0;
+  if (Math.abs(nx) < 4.5 && Math.abs(ny) < 4.5) return DISTRICT_BIOMES.plaza;
+  if (nx >= 4.5 && Math.abs(nx) >= Math.abs(ny)) return DISTRICT_BIOMES.canal;
+  if (ny >= 4.5 && Math.abs(ny) >= Math.abs(nx)) return DISTRICT_BIOMES.foundry;
+  return DISTRICT_BIOMES.skyline;
+}
+
+function blkRollWildSpecies(rng, weather, district) {
   const boosted = weather ? weather.boostedElements : [];
+  const dBoost = district ? district.boostedElements : [];
   const weighted = [];
   for (const s of BLOKEMON_SPECIES_LIST) {
     let w = s.rarity === 'raid' ? 0.65 : s.rarity === 'uncommon' ? 1.8 : 2.8;
     if (boosted.includes(s.element)) w *= 1.85;
+    if (dBoost.includes(s.element)) w *= 1.7;
     weighted.push({ id: s.id, w });
   }
   const total = weighted.reduce((acc, x) => acc + x.w, 0);
@@ -321,7 +340,10 @@ function blkSpawnBeacons(state) {
 function blkSpawnOneWild(state, minDist = 1.6, maxDist = 7.2) {
   const ang = state._rng() * Math.PI * 2;
   const dist = minDist + state._rng() * (maxDist - minDist);
-  const speciesId = blkRollWildSpecies(state._rng, state.weather);
+  const wx = state.trainer.x + Math.cos(ang) * dist;
+  const wy = state.trainer.y + Math.sin(ang) * dist;
+  const district = getDistrictAt(wx, wy);
+  const speciesId = blkRollWildSpecies(state._rng, state.weather, district);
   const spec = BLOKEMON_SPECIES[speciesId];
   const weatherBoosted = Boolean(state.weather && state.weather.boostedElements.includes(spec.element));
   const trainerLv = getTrainerLevelInfo(state.meta.xp).level;
@@ -332,8 +354,8 @@ function blkSpawnOneWild(state, minDist = 1.6, maxDist = 7.2) {
   const spawn = {
     id: `wild_${state._seq++}`,
     speciesId,
-    x: state.trainer.x + Math.cos(ang) * dist,
-    y: state.trainer.y + Math.sin(ang) * dist,
+    x: wx,
+    y: wy,
     level,
     iv,
     cp: weatherBoosted ? Math.round(stats.cp * 1.1) : stats.cp,
@@ -427,6 +449,7 @@ export function createBlokemonsState({ seed = 1337 } = {}) {
       dexSeen,
       dexCaught,
       dexGilded: blkEmptySpeciesMap(0),
+      dexEvolved: blkEmptySpeciesMap(0),
       quests: []
     }
   };
@@ -862,7 +885,9 @@ export function stepEncounter(state, dt) {
         if (enc.willCatch) {
           const spec = BLOKEMON_SPECIES[enc.speciesId];
           const berry = enc.activeBerry ? BERRY_TYPES[enc.activeBerry] : null;
-          const mult = (berry ? berry.rewardMult : 1.0) * (enc.weatherBoosted ? 1.25 : 1.0);
+          state.meta.catchStreak = (state.meta.catchStreak || 0) + 1;
+          const streakBonus = Math.min(0.5, state.meta.catchStreak * 0.1);
+          const mult = (berry ? berry.rewardMult : 1.0) * (enc.weatherBoosted ? 1.25 : 1.0) * (1 + streakBonus);
           const fluxGain = Math.round((100 + enc.level * 12 + (enc.shiny ? 120 : 0)) * mult);
           const shardGain = Math.round((enc.isRaidBonus ? 5 : 3) * (berry ? berry.rewardMult : 1.0));
           const xpGain = 100 + (enc.ringBonus === 'EXCELLENT' ? 100 : enc.ringBonus === 'GREAT' ? 50 : 0) + (enc.isCurveball ? 35 : 0) + (enc.shiny ? 80 : 0);
@@ -885,7 +910,7 @@ export function stepEncounter(state, dt) {
           }
 
           enc.phase = 'caught';
-          enc.reward = { name: spec.name, cp: creature.cp, iv: creature.iv, shiny: enc.shiny, fluxGain, shardGain, xpGain, uid: creature.uid };
+          enc.reward = { name: spec.name, cp: creature.cp, iv: creature.iv, shiny: enc.shiny, streak: state.meta.catchStreak, fluxGain, shardGain, xpGain, uid: creature.uid };
           enc.lastMessage = enc.shiny ? `★ GILDED ${spec.name} caught!` : `Gotcha! ${spec.name} caught!`;
           state.lastEvent = { type: 'catch', speciesId: enc.speciesId, ...enc.reward, at: state.mapTime };
         } else {
@@ -895,6 +920,7 @@ export function stepEncounter(state, dt) {
             if (enc.sourceSpawnId) {
               state.wildSpawns = state.wildSpawns.filter((s) => s.id !== enc.sourceSpawnId);
             }
+            state.meta.catchStreak = 0;
             enc.phase = 'fled';
             enc.lastMessage = `${spec.name} bolted away!`;
           } else {
@@ -970,6 +996,8 @@ export function evolveCreature(state, uid) {
 
   state.meta.shards[c.speciesId] -= need;
   c.evolved = true;
+  if (!state.meta.dexEvolved) state.meta.dexEvolved = blkEmptySpeciesMap(0);
+  state.meta.dexEvolved[c.speciesId] = (state.meta.dexEvolved[c.speciesId] || 0) + 1;
   const stats = computeBlokemonStats(c.speciesId, c.level, c.iv, true);
   c.cp = stats.cp;
   c.maxHp = stats.maxHp;

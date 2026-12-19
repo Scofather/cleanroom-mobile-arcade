@@ -39,7 +39,8 @@ import {
   leagueToggleShield,
   leagueSwitchSlot,
   closeLeagueBattle,
-  claimDailyCheckin
+  claimDailyCheckin,
+  getDistrictAt
 } from './blokemons-engine.mjs';
 import {
   serializeBlokemonsSave,
@@ -184,9 +185,9 @@ function initBlokemonsApp() {
   }
   blkPersistSave(state);
 
-  // Sprite cache (all 8 base + 4 bespoke evolved + trainer)
+  // Sprite cache (all 8 base + 5 bespoke evolved + trainer)
   const imgs = {};
-  for (const key of ['trainer', 'voltbox', 'mossbrick', 'hydromutt', 'kilnowl', 'signalfin', 'pigeonbolt', 'subwaymole', 'ironcrane', 'arcvault', 'bastionmoss', 'furnaceowl', 'titanframe']) {
+  for (const key of ['trainer', 'voltbox', 'mossbrick', 'hydromutt', 'kilnowl', 'signalfin', 'pigeonbolt', 'subwaymole', 'ironcrane', 'arcvault', 'bastionmoss', 'turbomutt', 'furnaceowl', 'titanframe']) {
     const im = new Image();
     im.src = `img/${key}.png`;
     imgs[key] = im;
@@ -224,6 +225,7 @@ function initBlokemonsApp() {
     hudDist: blkEl('hud-dist'),
     hudCaught: blkEl('hud-caught'),
     eggPill: blkEl('egg-pill'),
+    districtPill: blkEl('district-pill'),
     weatherPill: blkEl('weather-pill'),
     questDot: blkEl('quest-dot'),
     mapToast: blkEl('map-toast'),
@@ -508,7 +510,8 @@ function initBlokemonsApp() {
       dom.encResult.classList.remove('is-hidden');
       if (enc.phase === 'caught' && enc.reward) {
         dom.encResultTitle.textContent = `GOTCHA! ${enc.reward.name.toUpperCase()}`;
-        dom.encResultDetail.textContent = `CP ${enc.reward.cp} · IV ${enc.reward.iv}/15 · +${enc.reward.fluxGain} Flux · +${enc.reward.shardGain} Shards · +${enc.reward.xpGain} XP`;
+        const streakTxt = enc.reward.streak > 1 ? ` · ${enc.reward.streak}x Streak` : '';
+        dom.encResultDetail.textContent = `CP ${enc.reward.cp} · IV ${enc.reward.iv}/15 · +${enc.reward.fluxGain} Flux · +${enc.reward.shardGain} Shards · +${enc.reward.xpGain} XP${streakTxt}`;
       } else {
         dom.encResultTitle.textContent = 'IT FLED!';
         dom.encResultDetail.textContent = 'Keep roaming city blocks for another spawn.';
@@ -889,17 +892,24 @@ function initBlokemonsApp() {
       }).join('');
     } else if (activeHubTab === 'dex') {
       const unlocked = BLOKEMON_SPECIES_LIST.filter((s) => (state.meta.dexCaught[s.id] || 0) > 0).length;
+      const evolvedCount = BLOKEMON_SPECIES_LIST.filter((s) => (state.meta.dexEvolved?.[s.id] || 0) > 0).length;
       const gildedTotal = BLOKEMON_SPECIES_LIST.reduce((acc, s) => acc + (state.meta.dexGilded?.[s.id] || 0), 0);
-      const summary = `<div class="dex-summary tabular">Bloké-Dex: ${unlocked} / ${BLOKEMON_SPECIES_LIST.length} Species Caught · ★ ${gildedTotal} Gilded</div>`;
+      const summary = `<div class="dex-summary tabular">Bloké-Dex: ${unlocked}/8 Caught · ${evolvedCount}/8 Evolved · ★ ${gildedTotal} Gilded</div>`;
       dom.hubContent.innerHTML = summary + BLOKEMON_SPECIES_LIST.map((spec) => {
         const caught = state.meta.dexCaught[spec.id] || 0;
+        const evolved = state.meta.dexEvolved?.[spec.id] || 0;
         const seen = state.meta.dexSeen[spec.id] || 0;
         const gilded = state.meta.dexGilded?.[spec.id] || 0;
+        const evoFile = spec.evolvedSprite || spec.sprite;
         return `
           <div class="hub-card">
-            <img class="hub-sprite ${caught > 0 ? '' : 'is-locked'}" src="img/${spec.sprite}" alt="${spec.name}" />
+            <div class="dex-pair">
+              <img class="hub-sprite-sm ${caught > 0 ? '' : 'is-locked'}" src="img/${spec.sprite}" alt="${spec.name}" />
+              <span class="dex-arrow">→</span>
+              <img class="hub-sprite-sm ${evolved > 0 ? '' : 'is-locked'}" src="img/${evoFile}" alt="${spec.evolvedName}" />
+            </div>
             <div class="hub-card-body">
-              <div class="hub-card-title">${caught > 0 ? spec.name : '???'} → ${spec.evolvedName}${gilded > 0 ? '<span class="gilded-badge">★</span>' : ''}</div>
+              <div class="hub-card-title">${caught > 0 ? spec.name : '???'} → ${evolved > 0 ? spec.evolvedName : '???'}${gilded > 0 ? '<span class="gilded-badge">★</span>' : ''}</div>
               <div class="hub-card-meta">${spec.element} · Seen: ${seen} · Caught: ${caught} · Shards: ${state.meta.shards[spec.id] || 0}</div>
               <div class="hub-card-meta">${spec.bio}</div>
             </div>
@@ -1231,14 +1241,22 @@ function initBlokemonsApp() {
     return 'exit';
   };
 
+  let lastDistrictId = getDistrictAt(state.trainer.x, state.trainer.y).id;
+
   function updateHud(force = false) {
     const lv = getTrainerLevelInfo(state.meta.xp);
     const activeEgg = state.eggs.find((e) => e.id === state.incubatorEggId);
     const eggTxt = activeEgg ? `EGG ${Math.floor(activeEgg.progressMeters)} / ${activeEgg.targetMeters}m` : 'NO EGG';
     const w = state.weather || { short: 'DUSK', boostedElements: ['Brick', 'Steel'] };
     const weatherTxt = `${w.short} · ${w.boostedElements.join('/')}`;
+    const dist = getDistrictAt(state.trainer.x, state.trainer.y);
+    const distTxt = `${dist.short} · ${dist.boostedElements.join('/')}`;
+    if (dist.id !== lastDistrictId) {
+      lastDistrictId = dist.id;
+      showMapToast(`Entered ${dist.name}! Boosts ${dist.boostedElements.join(' / ')}`, 2.6);
+    }
     const questReady = Array.isArray(state.meta.quests) && state.meta.quests.some((q) => q.progress >= q.target);
-    const key = `${lv.level}|${Math.round(lv.progress * 100)}|${state.meta.flux}|${Math.floor(state.meta.distanceMeters)}|${state.meta.caughtCount}|${eggTxt}|${weatherTxt}|${questReady}`;
+    const key = `${lv.level}|${Math.round(lv.progress * 100)}|${state.meta.flux}|${Math.floor(state.meta.distanceMeters)}|${state.meta.caughtCount}|${eggTxt}|${weatherTxt}|${distTxt}|${questReady}`;
     if (!force && key === lastHudKey) return;
     lastHudKey = key;
     dom.xpFill.style.width = `${Math.round(lv.progress * 100)}%`;
@@ -1247,6 +1265,10 @@ function initBlokemonsApp() {
     dom.hudDist.textContent = `${Math.floor(state.meta.distanceMeters)}m`;
     dom.hudCaught.textContent = `${state.meta.caughtCount} CAUGHT`;
     dom.eggPill.textContent = eggTxt;
+    if (dom.districtPill) {
+      dom.districtPill.textContent = distTxt;
+      dom.districtPill.style.borderColor = dist.color;
+    }
     if (dom.weatherPill) dom.weatherPill.textContent = weatherTxt;
     if (dom.questDot) dom.questDot.classList.toggle('is-hidden', !questReady);
   }
@@ -1267,6 +1289,11 @@ function initBlokemonsApp() {
       mapCtx.fillRect(-ox - 328, -oy - 328, w + 656, h + 656);
       mapCtx.restore();
     }
+
+    // Ambient District Biome tint wash
+    const curDistrict = getDistrictAt(camX, camY);
+    mapCtx.fillStyle = curDistrict.tint;
+    mapCtx.fillRect(0, 0, w, h);
 
     const toScreenX = (wx) => w / 2 + (wx - camX) * BLK_TILE_PX;
     const toScreenY = (wy) => h / 2 + (wy - camY) * BLK_TILE_PX;
@@ -1343,6 +1370,21 @@ function initBlokemonsApp() {
           mapCtx.drawImage(imgs.ironcrane, rx - 46, ry - 64 + Math.sin(t * 2) * 3, 92, 95);
         }
         drawMapLabel(`RAID T${state.meta.raidTier}`, rx, ry + 42, '#fde68a', 'rgba(245,158,11,0.75)');
+      } else {
+        const ang = Math.atan2(ry - h / 2, rx - w / 2);
+        const ex = Math.max(24, Math.min(w - 24, w / 2 + Math.cos(ang) * (w * 0.42)));
+        const ey = Math.max(76, Math.min(h - 96, h / 2 + Math.sin(ang) * (h * 0.36)));
+        mapCtx.save();
+        mapCtx.translate(ex, ey);
+        mapCtx.rotate(ang);
+        mapCtx.fillStyle = '#f59e0b';
+        mapCtx.beginPath();
+        mapCtx.moveTo(12, 0);
+        mapCtx.lineTo(-8, -7);
+        mapCtx.lineTo(-8, 7);
+        mapCtx.closePath();
+        mapCtx.fill();
+        mapCtx.restore();
       }
     }
 

@@ -1101,6 +1101,7 @@ function serializeBlokemonsSave(state) {
         dexSeen: m.dexSeen && typeof m.dexSeen === 'object' ? m.dexSeen : {},
         dexCaught: m.dexCaught && typeof m.dexCaught === 'object' ? m.dexCaught : {},
         dexGilded: m.dexGilded && typeof m.dexGilded === 'object' ? m.dexGilded : {},
+        dexEvolved: m.dexEvolved && typeof m.dexEvolved === 'object' ? m.dexEvolved : {},
         quests: Array.isArray(m.quests) ? m.quests.slice(0, 3) : []
       },
       activeCreatureUid: typeof s.activeCreatureUid === 'string' ? s.activeCreatureUid : null,
@@ -1165,6 +1166,7 @@ function hydrateBlokemonsSave(jsonString) {
     dexSeen: { ...makeZeros(), voltbox: 1 },
     dexCaught: { ...makeZeros(), voltbox: 1 },
     dexGilded: makeZeros(),
+    dexEvolved: makeZeros(),
     quests: []
   };
   const fallback = {
@@ -1186,11 +1188,13 @@ function hydrateBlokemonsSave(jsonString) {
     const dexSeen = {};
     const dexCaught = {};
     const dexGilded = {};
+    const dexEvolved = {};
     for (const sp of validSpecies) {
       shards[sp] = Math.max(0, Math.round(Number(m.shards?.[sp]) || 0));
       dexSeen[sp] = Math.max(0, Math.round(Number(m.dexSeen?.[sp]) || 0));
       dexCaught[sp] = Math.max(0, Math.round(Number(m.dexCaught?.[sp]) || 0));
       dexGilded[sp] = Math.max(0, Math.round(Number(m.dexGilded?.[sp]) || 0));
+      dexEvolved[sp] = Math.max(0, Math.round(Number(m.dexEvolved?.[sp]) || 0));
     }
     const roster = Array.isArray(raw.roster)
       ? raw.roster.map((c, i) => blkSanitizeCreature(c, i)).filter(Boolean).slice(0, 120)
@@ -1251,6 +1255,7 @@ function hydrateBlokemonsSave(jsonString) {
         dexSeen,
         dexCaught,
         dexGilded,
+        dexEvolved,
         quests
       },
       activeCreatureUid: typeof raw.activeCreatureUid === 'string' ? raw.activeCreatureUid : null,

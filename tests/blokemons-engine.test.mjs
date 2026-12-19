@@ -35,7 +35,9 @@ import {
   leagueChargeAttack,
   leagueToggleShield,
   leagueSwitchSlot,
-  claimDailyCheckin
+  claimDailyCheckin,
+  DISTRICT_BIOMES,
+  getDistrictAt
 } from '../src/blokemons-engine.mjs';
 import {
   serializeBlokemonsSave,
@@ -400,5 +402,54 @@ test('Daily street check-in claims streak bonus once per date and rejects duplic
   assert.equal(rNext.ok, true);
   assert.equal(state.meta.dailyStreak, 2);
 });
+
+test('v1.8.0 resolves Turbomutt bespoke sprite, tracks dexEvolved, maps 4 District Biomes, and awards catchStreak bonus', () => {
+  assert.equal(getCreatureSprite({ speciesId: 'hydromutt', evolved: true }), 'turbomutt.png');
+
+  assert.equal(Object.keys(DISTRICT_BIOMES).length, 4);
+  assert.equal(getDistrictAt(0, 0).id, 'plaza');
+  assert.equal(getDistrictAt(6, 0).id, 'canal');
+  assert.equal(getDistrictAt(0, 7).id, 'foundry');
+  assert.equal(getDistrictAt(-7, 0).id, 'skyline');
+
+  const state = createBlokemonsState({ seed: 123 });
+  // Evolve starter Voltbox -> verify dexEvolved updates & persists
+  state.meta.shards.voltbox = 20;
+  assert.equal(evolveCreature(state, state.roster[0].uid).ok, true);
+  assert.equal(state.meta.dexEvolved.voltbox, 1);
+
+  const saved = serializeBlokemonsSave(state);
+  const loaded = hydrateBlokemonsSave(saved);
+  assert.equal(loaded.meta.dexEvolved.voltbox, 1);
+
+  // Catch streak increments on catch and boosts Flux
+  state.encounter = {
+    sourceSpawnId: null,
+    isRaidBonus: false,
+    speciesId: 'voltbox',
+    level: 2,
+    iv: 10,
+    cp: 360,
+    shiny: false,
+    weatherBoosted: false,
+    selectedOrb: 'basic',
+    activeBerry: null,
+    phase: 'wobble',
+    ringScale: 0.5,
+    bobPhase: 0,
+    throwTimer: 0.6,
+    wobbleCount: 2,
+    wobbleTarget: 3,
+    willCatch: true,
+    isCurveball: false,
+    ringBonus: 'GREAT',
+    reward: null
+  };
+  state.meta.catchStreak = 3;
+  stepEncounter(state, 0.05);
+  assert.equal(state.meta.catchStreak, 4);
+  assert.ok(state.encounter.reward.fluxGain > 124, 'Catch streak should boost Flux reward');
+});
+
 
 
