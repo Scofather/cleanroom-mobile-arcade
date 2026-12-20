@@ -155,8 +155,18 @@ if (canvas) {
 
   canvas.addEventListener('pointermove', (e) => {
     if (!floatingStick || e.pointerId !== floatingStick.id) return;
-    floatingStick.curX = e.clientX - canvasMetrics.left;
-    floatingStick.curY = e.clientY - canvasMetrics.top;
+    const lx = e.clientX - canvasMetrics.left;
+    const ly = e.clientY - canvasMetrics.top;
+    const dx = lx - floatingStick.originX;
+    const dy = ly - floatingStick.originY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > floatingStick.maxR) {
+      const pull = dist - floatingStick.maxR;
+      floatingStick.originX += (dx / dist) * pull;
+      floatingStick.originY += (dy / dist) * pull;
+    }
+    floatingStick.curX = lx;
+    floatingStick.curY = ly;
   });
 
   const endPointer = (e) => {

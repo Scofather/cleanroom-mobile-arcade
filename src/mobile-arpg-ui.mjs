@@ -392,7 +392,9 @@ function renderDungeon() {
 
 function renderHud() {
   const cls = ARPG_CLASSES[game.player.classId];
-  document.getElementById('hud-hero-sub').textContent = `Lv.${game.player.level} ${cls.name} · CR ${game.player.combatRating}`;
+  const pLvl = Math.max(0, Number(game.player.paragonLevel) || 0);
+  const pTag = pLvl > 0 ? ` · P${pLvl}` : '';
+  document.getElementById('hud-hero-sub').textContent = `Lv.${game.player.level}${pTag} ${cls.name} · CR ${game.player.combatRating}`;
   document.getElementById('hud-cr').textContent = String(game.player.combatRating);
   document.getElementById('hud-tier').textContent = `Tier ${game.riftTier}`;
   document.getElementById('hud-gold').textContent = String(game.player.gold);
@@ -406,7 +408,11 @@ function renderHud() {
     ? `ARCHON ${game.player.ultimateTimer.toFixed(1)}s`
     : `Ult ${Math.round(game.player.ultimateCharge)}%`;
 
-  document.getElementById('hud-rift-label').textContent = game.bossSpawned ? 'RIFT GUARDIAN ACTIVE!' : `Elder Rift Tier ${game.riftTier}`;
+  const affixes = typeof getRiftAffixesForTier === 'function' ? getRiftAffixesForTier(game.riftTier) : [];
+  const affixLabel = affixes.length ? ` · ${affixes.map((id) => RIFT_AFFIXES[id]?.name || id).join(', ')}` : '';
+  document.getElementById('hud-rift-label').textContent = game.bossSpawned
+    ? `RIFT GUARDIAN ACTIVE!${affixLabel}`
+    : `Elder Rift Tier ${game.riftTier}${affixLabel}`;
   document.getElementById('hud-rift-pct').textContent = game.bossSpawned ? 'BOSS' : `${Math.round(game.riftProgress)}%`;
   document.getElementById('hud-rift-bar').style.width = `${game.bossSpawned ? 100 : clamp(game.riftProgress, 0, 100)}%`;
 
@@ -791,6 +797,9 @@ function loop(ts) {
     stepArpgWorld(game, dt, move);
     if (game.riftTier > lastObservedTier) {
       lastObservedTier = game.riftTier;
+      if (typeof awardParagonXp === 'function') {
+        awardParagonXp(game, 220);
+      }
       audioSys.playBell();
       triggerHaptic('double');
       persistArpg(profiles, activeClassId);
