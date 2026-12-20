@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import {
   ARPG_CLASSES,
   GEAR_SLOTS,
+  RIFT_AFFIXES,
+  getRiftAffixesForTier,
+  awardParagonXp,
   createArpgGameState,
   triggerPrimaryAttack,
   castSkill,
@@ -248,6 +251,25 @@ test('equipping gear swaps slot & updates CR, salvaging grants scrap, and gem/sl
   assert.equal(state.player.hp > 100, true);
   assert.equal(state.player.potions, 2);
 });
+
+test('rift tier affixes scale deterministically and paragon XP levels up player stats safely', () => {
+  assert.deepEqual(Object.keys(RIFT_AFFIXES), ['frenzied', 'vampiric', 'explosive']);
+  assert.deepEqual(getRiftAffixesForTier(1), []);
+  assert.deepEqual(getRiftAffixesForTier(2), ['frenzied']);
+  assert.deepEqual(getRiftAffixesForTier(4), ['frenzied', 'vampiric', 'explosive']);
+
+  const state = createArpgGameState({ classId: 'vanguard', seed: 42 });
+  assert.equal(state.player.paragonLevel, 0);
+  assert.equal(state.player.paragonXp, 0);
+  const crBefore = state.player.combatRating;
+
+  const res = awardParagonXp(state, 250);
+  assert.equal(res.leveledUp, true);
+  assert.equal(res.paragonLevel >= 1, true);
+  assert.equal(Number.isNaN(state.player.combatRating), false);
+  assert.equal(state.player.combatRating > crBefore, true);
+});
+
 
 test('reviveInRift restores HP/potions and clears gameOver while preserving gear and tier', () => {
   const state = createArpgGameState({ classId: 'vanguard', seed: 12 });

@@ -4,6 +4,19 @@ export const RARITIES = ['common', 'magic', 'rare', 'legendary'];
 export const ARENA_HALF_SIZE = 12;
 export const CR_PER_SLOT_RANK = 12;
 
+export const RIFT_AFFIXES = {
+  frenzied: { id: 'frenzied', name: 'Frenzied', speedMult: 1.18, lootBonus: 0.15 },
+  vampiric: { id: 'vampiric', name: 'Vampiric', leechRatio: 0.08, lootBonus: 0.2 },
+  explosive: { id: 'explosive', name: 'Explosive', blastRadius: 1.8, lootBonus: 0.25 }
+};
+
+export function getRiftAffixesForTier(tier) {
+  const t = Math.max(1, Math.floor(Number(tier) || 1));
+  const keys = Object.keys(RIFT_AFFIXES);
+  const count = Math.min(keys.length, Math.max(0, t - 1));
+  return keys.slice(0, count);
+}
+
 export const ARPG_CLASSES = {
   vanguard: {
     id: 'vanguard',
@@ -146,8 +159,9 @@ function createStarterItem(state, slot, classId) {
 
 export function recalculatePlayerStats(state) {
   const cls = ARPG_CLASSES[state.player.classId];
-  let cr = 40 + (state.player.level - 1) * 18;
-  let bonusHp = (state.player.level - 1) * 48;
+  const paragonLevel = Math.max(0, Number(state.player.paragonLevel) || 0);
+  let cr = 40 + (state.player.level - 1) * 18 + paragonLevel * 10;
+  let bonusHp = (state.player.level - 1) * 48 + paragonLevel * 24;
   const essences = [];
 
   for (const slot of GEAR_SLOTS) {
@@ -178,6 +192,24 @@ export function recalculatePlayerStats(state) {
   state.player.combatRating = cr;
   state.player.activeEssences = essences;
   return state;
+}
+
+export function awardParagonXp(state, amount) {
+  const gain = Math.max(0, Math.floor(Number(amount) || 0));
+  state.player.paragonLevel = Math.max(0, Number(state.player.paragonLevel) || 0);
+  state.player.paragonXp = Math.max(0, Number(state.player.paragonXp) || 0) + gain;
+  let leveledUp = false;
+  while (true) {
+    const req = 200 + state.player.paragonLevel * 100;
+    if (state.player.paragonXp < req) break;
+    state.player.paragonXp -= req;
+    state.player.paragonLevel += 1;
+    leveledUp = true;
+  }
+  if (leveledUp) {
+    recalculatePlayerStats(state);
+  }
+  return { leveledUp, paragonLevel: state.player.paragonLevel };
 }
 
 function rollItemDrop(state, x, y, forceRarity = null) {
@@ -314,6 +346,8 @@ export function createArpgGameState({ classId = 'vanguard', seed = 1337 } = {}) 
       level: 1,
       xp: 0,
       xpToNext: 120,
+      paragonLevel: 0,
+      paragonXp: 0,
       comboStep: 0,
       comboResetTimer: 0,
       ultimateCharge: 0,
