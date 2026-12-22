@@ -284,6 +284,13 @@ function survNextId(state, prefix) {
   return `${prefix}-${state._seq}`;
 }
 
+const TALENT_UPGRADES = {
+  vitality: { id: 'vitality', name: 'Iron Vitality', maxRank: 5, baseCost: 150, costStep: 120, bonusDesc: '+12% Max HP per rank' },
+  greed: { id: 'greed', name: 'Scavenger Instinct', maxRank: 5, baseCost: 180, costStep: 140, bonusDesc: '+15% Gold Gain per rank' },
+  crit: { id: 'crit', name: 'Precision Optics', maxRank: 5, baseCost: 200, costStep: 160, bonusDesc: '+4% Crit Chance per rank' },
+  magnetism: { id: 'magnetism', name: 'Vacuum Core', maxRank: 5, baseCost: 160, costStep: 130, bonusDesc: '+15% XP Magnet per rank' }
+};
+
 function createInitialSurvivorMeta() {
   return {
     gold: 400,
@@ -291,6 +298,7 @@ function createInitialSurvivorMeta() {
     selectedWeaponId: 'shotgun',
     highestChapterUnlocked: 1,
     armoryRanks: { atk: 0, hp: 0, speed: 0, magnet: 0 },
+    talentRanks: { vitality: 0, greed: 0, crit: 0, magnetism: 0 },
     victories: 0,
     runsPlayed: 0,
     totalKills: 0,
@@ -334,6 +342,37 @@ function purchaseArmoryUpgrade(meta, key) {
       armoryRanks: { ...meta.armoryRanks, [key]: rank + 1 }
     }
   };
+}
+
+function purchaseTalentRank(meta, key) {
+  const spec = TALENT_UPGRADES[key];
+  if (!spec) {
+    return { ok: false, reason: 'Unknown talent upgrade', meta };
+  }
+  const talentRanks = meta.talentRanks || {};
+  const rank = talentRanks[key] || 0;
+  if (rank >= spec.maxRank) {
+    return { ok: false, reason: 'Already at max rank', meta };
+  }
+  const cost = spec.baseCost + rank * spec.costStep;
+  if ((meta.gold || 0) < cost) {
+    return { ok: false, reason: `Need ${cost} Gold`, meta };
+  }
+  return {
+    ok: true,
+    meta: {
+      ...meta,
+      gold: meta.gold - cost,
+      talentRanks: { ...talentRanks, [key]: rank + 1 }
+    }
+  };
+}
+
+function rollLuckyChestCount(rng = Math.random) {
+  const r = rng();
+  if (r >= 0.92) return 5;
+  if (r >= 0.65) return 3;
+  return 1;
 }
 
 function recordRunSummary(meta, runState) {
@@ -2714,8 +2753,18 @@ if (canvas) {
 
   canvas.addEventListener('pointermove', (e) => {
     if (!floatingStick || e.pointerId !== floatingStick.id) return;
-    floatingStick.curX = e.clientX - canvasMetrics.left;
-    floatingStick.curY = e.clientY - canvasMetrics.top;
+    const lx = e.clientX - canvasMetrics.left;
+    const ly = e.clientY - canvasMetrics.top;
+    const dx = lx - floatingStick.originX;
+    const dy = ly - floatingStick.originY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > floatingStick.maxR) {
+      const pull = dist - floatingStick.maxR;
+      floatingStick.originX += (dx / dist) * pull;
+      floatingStick.originY += (dy / dist) * pull;
+    }
+    floatingStick.curX = lx;
+    floatingStick.curY = ly;
   });
 
   const endPointer = (e) => {
