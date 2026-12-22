@@ -38,7 +38,13 @@ import {
 } from '../src/survivor-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const BUILD_TOOLS = '/opt/android-sdk/build-tools/35.0.0';
+const SDK = [
+  process.env.ANDROID_HOME,
+  process.env.ANDROID_SDK_ROOT,
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk'),
+  '/opt/android-sdk'
+].find((dir) => dir && fs.existsSync(path.join(dir, 'build-tools')));
+const BUILD_TOOLS = SDK && path.join(SDK, 'build-tools', fs.readdirSync(path.join(SDK, 'build-tools')).sort().at(-1));
 
 test('garage save serialization round-trips upgrades, unlocked cars, tuning, finishes, and bosses; rejects corrupt input safely', () => {
   let g = createInitialGarageState();
@@ -236,7 +242,7 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
   }
 });
 
-test('all four signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
+test('all four signed Android release APKs pass zipalign, apksigner verify, and contain required entries', { skip: BUILD_TOOLS ? false : 'Android build-tools not found (set ANDROID_HOME)' }, () => {
   const apks = [
     path.join(ROOT, 'apks', 'ApexShift-v1.9.0-release.apk'),
     path.join(ROOT, 'apks', 'AbyssalRift-v1.9.0-release.apk'),
@@ -256,15 +262,16 @@ test('all four signed Android release APKs pass zipalign, apksigner verify, and 
     const stat = fs.statSync(apkPath);
     assert.equal(stat.size > 40 * 1024, true, `APK unexpectedly small: ${stat.size} bytes`);
 
-    execFileSync(path.join(BUILD_TOOLS, 'zipalign'), ['-c', '4', apkPath], { stdio: 'pipe' });
-    execFileSync(path.join(BUILD_TOOLS, 'apksigner'), ['verify', apkPath], { stdio: 'pipe' });
+    execFileSync(path.join(BUILD_TOOLS, process.platform === 'win32' ? 'zipalign.exe' : 'zipalign'), ['-c', '4', apkPath], { stdio: 'pipe' });
+    // apksigner is a .bat on Windows, so run its jar directly on every platform.
+    execFileSync('java', ['-jar', path.join(BUILD_TOOLS, 'lib', 'apksigner.jar'), 'verify', apkPath], { stdio: 'pipe' });
 
     const entriesRaw = execFileSync(
-      'python3',
+      process.platform === 'win32' ? 'python' : 'python3',
       ['-c', 'import sys, zipfile; print("\\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))', apkPath],
       { encoding: 'utf8' }
     );
-    const entries = new Set(entriesRaw.trim().split('\n'));
+    const entries = new Set(entriesRaw.trim().split(/\r?\n/));
 
     for (const req of ['AndroidManifest.xml', 'classes.dex', 'resources.arsc', 'assets/index.html', 'assets/mobile.css', 'assets/app.js', 'res/mipmap-anydpi-v26/ic_launcher.xml']) {
       assert.equal(entries.has(req), true, `${apkPath} missing entry ${req}`);
