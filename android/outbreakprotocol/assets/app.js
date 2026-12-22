@@ -399,6 +399,7 @@ function recordRunSummary(meta, runState) {
 
 function recalcPlayerMultipliers(state) {
   const ranks = state.armoryRanks || { atk: 0, hp: 0, speed: 0, magnet: 0 };
+  const tr = state.talentRanks || { vitality: 0, greed: 0, crit: 0, magnetism: 0 };
   const ps = state.passiveSupplies || {};
   const rBullet = ps.hi_power_bullet?.stars || 0;
   const rCube = ps.energy_cube?.stars || 0;
@@ -410,7 +411,7 @@ function recalcPlayerMultipliers(state) {
 
   const p = state.player;
   const prevMaxHp = p.maxHp || 240;
-  p.maxHp = Math.round(240 * (1 + (ranks.hp || 0) * 0.18));
+  p.maxHp = Math.round(240 * (1 + (ranks.hp || 0) * 0.18 + (tr.vitality || 0) * 0.12));
   if (p.maxHp > prevMaxHp) {
     p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - prevMaxHp));
   }
@@ -421,8 +422,9 @@ function recalcPlayerMultipliers(state) {
   p.baseSpeed = Number((4.8 * (1 + (ranks.speed || 0) * 0.06) * (1 + rBoots * 0.08)).toFixed(3));
   p.projSpeedMult = Number((1 + rScroll * 0.10).toFixed(3));
   p.xpMult = Number((1 + rScroll * 0.10).toFixed(3));
-  p.goldMult = Number((1 + rOil * 0.12).toFixed(3));
-  p.magnetRadius = Number((2.4 * (1 + (ranks.magnet || 0) * 0.20)).toFixed(3));
+  p.goldMult = Number((1 + rOil * 0.12 + (tr.greed || 0) * 0.15).toFixed(3));
+  p.critChance = Number(((tr.crit || 0) * 0.04).toFixed(3));
+  p.magnetRadius = Number((2.4 * (1 + (ranks.magnet || 0) * 0.20 + (tr.magnetism || 0) * 0.15)).toFixed(3));
 }
 
 function createSurvivorRunState({ meta = createInitialSurvivorMeta(), chapter = 1, seed = 101 } = {}) {
@@ -441,6 +443,7 @@ function createSurvivorRunState({ meta = createInitialSurvivorMeta(), chapter = 
     realTime: 0,
     runStatus: 'playing',
     armoryRanks: { ...(meta?.armoryRanks || { atk: 0, hp: 0, speed: 0, magnet: 0 }) },
+    talentRanks: { vitality: 0, greed: 0, crit: 0, magnetism: 0, ...(meta?.talentRanks || {}) },
     kills: 0,
     goldEarned: 0,
     blueprintsEarned: 0,
@@ -476,6 +479,7 @@ function createSurvivorRunState({ meta = createInitialSurvivorMeta(), chapter = 
       projSpeedMult: 1,
       xpMult: 1,
       goldMult: 1,
+      critChance: 0,
       magnetRadius: 2.4,
       level: 1,
       xp: 0,
@@ -892,8 +896,7 @@ function chooseDraftOption(state, optionId) {
 }
 
 function buildChestDrop(state) {
-  const r = state._rng();
-  const rolls = r < 0.55 ? 1 : r < 0.85 ? 3 : 5;
+  const rolls = rollLuckyChestCount(state._rng);
   const rewards = [];
   for (let i = 0; i < rolls; i++) {
     const evos = getQualifiedEvoOptions(state).filter(
@@ -984,7 +987,8 @@ function pushFxEvent(state, ev) {
 
 function damageEnemy(state, e, dmg, skillId, kbX = 0, kbY = 0) {
   if (!e || e.hp <= 0) return;
-  const amount = Math.max(1, Math.round(dmg));
+  const critRoll = (state.player?.critChance || 0) > 0 && state._rng() < state.player.critChance;
+  const amount = Math.max(1, Math.round(critRoll ? dmg * 1.65 : dmg));
   e.hp -= amount;
   e.hitFlash = 0.11;
   state.damageDealt[skillId] = (state.damageDealt[skillId] || 0) + amount;
@@ -1000,7 +1004,7 @@ function damageEnemy(state, e, dmg, skillId, kbX = 0, kbY = 0) {
     x: e.x,
     y: e.y,
     amount,
-    crit: amount >= 75 || e.kind === 'boss' || e.kind === 'elite'
+    crit: critRoll || amount >= 75 || e.kind === 'boss' || e.kind === 'elite'
   });
 }
 
@@ -2179,6 +2183,8 @@ function serializeArpgSave(profiles, activeClassId) {
         level: st.player.level,
         xp: st.player.xp,
         xpToNext: st.player.xpToNext,
+        paragonLevel: Math.max(0, Math.round(Number(st.player.paragonLevel) || 0)),
+        paragonXp: Math.max(0, Math.round(Number(st.player.paragonXp) || 0)),
         gear: st.player.gear,
         slotRanks: st.player.slotRanks,
         gems: st.player.gems,
@@ -2235,6 +2241,8 @@ function hydrateArpgSave(jsonString) {
       base.player.level = Math.max(1, Number(sp.level) || 1);
       base.player.xp = Math.max(0, Number(sp.xp) || 0);
       base.player.xpToNext = Math.max(100, Number(sp.xpToNext) || 120);
+      base.player.paragonLevel = Math.max(0, Math.round(Number(sp.paragonLevel) || 0));
+      base.player.paragonXp = Math.max(0, Math.round(Number(sp.paragonXp) || 0));
       base.player.gold = Math.max(0, Number(sp.gold) || 0);
       base.player.scrap = Math.max(0, Number(sp.scrap) || 0);
       base.player.essenceDust = Math.max(0, Number(sp.essenceDust) || 0);
@@ -2284,6 +2292,7 @@ function serializeSurvivorSave(meta) {
       selectedWeaponId: typeof m.selectedWeaponId === 'string' ? m.selectedWeaponId : 'shotgun',
       highestChapterUnlocked: Math.max(1, Math.round(Number(m.highestChapterUnlocked) || 1)),
       armoryRanks: m.armoryRanks && typeof m.armoryRanks === 'object' ? m.armoryRanks : { atk: 0, hp: 0, speed: 0, magnet: 0 },
+      talentRanks: m.talentRanks && typeof m.talentRanks === 'object' ? m.talentRanks : { vitality: 0, greed: 0, crit: 0, magnetism: 0 },
       victories: Math.max(0, Math.round(Number(m.victories) || 0)),
       runsPlayed: Math.max(0, Math.round(Number(m.runsPlayed) || 0)),
       totalKills: Math.max(0, Math.round(Number(m.totalKills) || 0)),
@@ -2299,6 +2308,7 @@ function hydrateSurvivorSave(jsonString) {
     selectedWeaponId: 'shotgun',
     highestChapterUnlocked: 1,
     armoryRanks: { atk: 0, hp: 0, speed: 0, magnet: 0 },
+    talentRanks: { vitality: 0, greed: 0, crit: 0, magnetism: 0 },
     victories: 0,
     runsPlayed: 0,
     totalKills: 0,
@@ -2320,6 +2330,12 @@ function hydrateSurvivorSave(jsonString) {
       const val = Number(raw.armoryRanks?.[k] ?? 0);
       armoryRanks[k] = Number.isFinite(val) ? Math.max(0, Math.min(maxR, Math.round(val))) : 0;
     }
+    const talentKeys = ['vitality', 'greed', 'crit', 'magnetism'];
+    const talentRanks = {};
+    for (const k of talentKeys) {
+      const val = Number(raw.talentRanks?.[k] ?? 0);
+      talentRanks[k] = Number.isFinite(val) ? Math.max(0, Math.min(5, Math.round(val))) : 0;
+    }
     return {
       gold: Math.round(raw.gold),
       blueprints: Number.isFinite(Number(raw.blueprints)) ? Math.max(0, Math.round(Number(raw.blueprints))) : 5,
@@ -2328,6 +2344,7 @@ function hydrateSurvivorSave(jsonString) {
         ? Math.max(1, Math.min(4, Math.round(Number(raw.highestChapterUnlocked))))
         : 1,
       armoryRanks,
+      talentRanks,
       victories: Number.isFinite(Number(raw.victories)) ? Math.max(0, Math.round(Number(raw.victories))) : 0,
       runsPlayed: Number.isFinite(Number(raw.runsPlayed)) ? Math.max(0, Math.round(Number(raw.runsPlayed))) : 0,
       totalKills: Number.isFinite(Number(raw.totalKills)) ? Math.max(0, Math.round(Number(raw.totalKills))) : 0,
@@ -3219,6 +3236,39 @@ function renderArmoryModal() {
       }
     });
   });
+
+  const tl = document.getElementById('talent-upgrades');
+  if (tl) {
+    tl.innerHTML = Object.values(TALENT_UPGRADES).map((up) => {
+      const rank = meta.talentRanks?.[up.id] || 0;
+      const maxed = rank >= up.maxRank;
+      const goldCost = up.baseCost + rank * up.costStep;
+      const afford = !maxed && meta.gold >= goldCost;
+      const btnText = maxed ? 'MAX' : `${goldCost}G`;
+      return `
+        <div class="upgrade-row">
+          <div class="upgrade-info">
+            <div class="upgrade-name">${up.name} (${rank}/${up.maxRank})</div>
+            <div class="upgrade-desc">${up.bonusDesc}</div>
+          </div>
+          <button type="button" class="btn-buy tabular" data-talent-key="${up.id}" ${afford ? '' : 'disabled'}>${btnText}</button>
+        </div>
+      `;
+    }).join('');
+    tl.querySelectorAll('[data-talent-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = purchaseTalentRank(meta, btn.getAttribute('data-talent-key'));
+        if (res.ok) {
+          meta = res.meta;
+          persistSurvivorMeta(meta);
+          survHaptic('medium');
+          survAudio.playTone(580, 820, 0.08, 'triangle', 0.05);
+          renderArmoryModal();
+          updateHudDom();
+        }
+      });
+    });
+  }
 }
 
 function renderSummaryModal() {

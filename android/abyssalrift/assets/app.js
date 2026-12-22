@@ -21,6 +21,11 @@ function getRiftAffixesForTier(tier) {
   return keys.slice(0, count);
 }
 
+function getRiftLootMultiplier(tier) {
+  const bonus = getRiftAffixesForTier(tier).reduce((sum, id) => sum + (RIFT_AFFIXES[id]?.lootBonus || 0), 0);
+  return Number((1 + bonus).toFixed(2));
+}
+
 const ARPG_CLASSES = {
   vanguard: {
     id: 'vanguard',
@@ -443,6 +448,8 @@ function grantPlayerXp(state, amount) {
 }
 
 function processMonsterDeaths(state) {
+  const tierAffixes = getRiftAffixesForTier(state.riftTier);
+  const lootMult = getRiftLootMultiplier(state.riftTier);
   const alive = [];
   for (const m of state.monsters) {
     if (m.hp > 0) {
@@ -462,6 +469,18 @@ function processMonsterDeaths(state) {
         damage: Math.round(m.damage * 1.5),
         hostile: true
       });
+    } else if (m.kind !== 'boss' && tierAffixes.includes('explosive')) {
+      state.hazards.push({
+        id: nextId(state, 'haz'),
+        kind: 'molten_blast',
+        x: m.x,
+        y: m.y,
+        radius: RIFT_AFFIXES.explosive.blastRadius,
+        ttl: 0.95,
+        maxTtl: 0.95,
+        damage: Math.round(m.damage * 1.15),
+        hostile: true
+      });
     }
 
     if (m.kind === 'boss') {
@@ -471,13 +490,14 @@ function processMonsterDeaths(state) {
       state.riftProgress = 0;
       state.player.gemFragments += 4 + state.riftTier;
       state.riftTier += 1;
+      awardParagonXp(state, 120 + state.riftTier * 40);
       state.drops.push(rollItemDrop(state, m.x, m.y, 'legendary'));
       state.drops.push({
         id: nextId(state, 'drop'),
         kind: 'gold',
         x: m.x + 0.6,
         y: m.y + 0.2,
-        amount: 180 * state.riftTier
+        amount: Math.round(180 * state.riftTier * lootMult)
       });
       addCallout(state, `RIFT TIER ${state.riftTier}!`, 'boss', m.x, m.y - 1.1);
     } else if (m.kind === 'elite') {
@@ -495,7 +515,7 @@ function processMonsterDeaths(state) {
           kind: 'gold',
           x: m.x,
           y: m.y,
-          amount: 18 + state.riftTier * 8
+          amount: Math.round((18 + state.riftTier * 8) * lootMult)
         });
       }
       if (state._rng() < 0.32) {
@@ -1007,13 +1027,15 @@ function stepArpgWorld(state, dt, inputMove = { dx: 0, dy: 0 }) {
   state.summons = activeSummons;
 
   // Monster AI & boss telegraphs
+  const tierAffixes = getRiftAffixesForTier(state.riftTier);
   for (const m of state.monsters) {
     if (m.chillTimer > 0) m.chillTimer = Math.max(0, m.chillTimer - dt);
     if (m.burnTimer > 0) m.burnTimer = Math.max(0, m.burnTimer - dt);
     m.attackCd = Math.max(0, m.attackCd - dt);
 
     const d = dist(m.x, m.y, state.player.x, state.player.y);
-    const spd = m.chillTimer > 0 ? m.speed * 0.5 : m.speed;
+    const baseSpd = m.chillTimer > 0 ? m.speed * 0.5 : m.speed;
+    const spd = tierAffixes.includes('frenzied') ? baseSpd * RIFT_AFFIXES.frenzied.speedMult : baseSpd;
     if (d > 1.35) {
       m.x += ((state.player.x - m.x) / d) * spd * dt;
       m.y += ((state.player.y - m.y) / d) * spd * dt;
@@ -1024,6 +1046,8 @@ function stepArpgWorld(state, dt, inputMove = { dx: 0, dy: 0 }) {
         addCallout(state, `-${m.damage}`, 'dmg_taken', state.player.x, state.player.y - 0.6);
         if (m.affix === 'vampiric') {
           m.hp = Math.min(m.maxHp, m.hp + Math.round(m.damage * 0.7));
+        } else if (tierAffixes.includes('vampiric')) {
+          m.hp = Math.min(m.maxHp, m.hp + Math.max(1, Math.round(m.damage * RIFT_AFFIXES.vampiric.leechRatio)));
         }
       }
     }
@@ -1184,6 +1208,8 @@ function serializeArpgSave(profiles, activeClassId) {
         level: st.player.level,
         xp: st.player.xp,
         xpToNext: st.player.xpToNext,
+        paragonLevel: Math.max(0, Math.round(Number(st.player.paragonLevel) || 0)),
+        paragonXp: Math.max(0, Math.round(Number(st.player.paragonXp) || 0)),
         gear: st.player.gear,
         slotRanks: st.player.slotRanks,
         gems: st.player.gems,
@@ -1240,6 +1266,8 @@ function hydrateArpgSave(jsonString) {
       base.player.level = Math.max(1, Number(sp.level) || 1);
       base.player.xp = Math.max(0, Number(sp.xp) || 0);
       base.player.xpToNext = Math.max(100, Number(sp.xpToNext) || 120);
+      base.player.paragonLevel = Math.max(0, Math.round(Number(sp.paragonLevel) || 0));
+      base.player.paragonXp = Math.max(0, Math.round(Number(sp.paragonXp) || 0));
       base.player.gold = Math.max(0, Number(sp.gold) || 0);
       base.player.scrap = Math.max(0, Number(sp.scrap) || 0);
       base.player.essenceDust = Math.max(0, Number(sp.essenceDust) || 0);
@@ -1289,6 +1317,7 @@ function serializeSurvivorSave(meta) {
       selectedWeaponId: typeof m.selectedWeaponId === 'string' ? m.selectedWeaponId : 'shotgun',
       highestChapterUnlocked: Math.max(1, Math.round(Number(m.highestChapterUnlocked) || 1)),
       armoryRanks: m.armoryRanks && typeof m.armoryRanks === 'object' ? m.armoryRanks : { atk: 0, hp: 0, speed: 0, magnet: 0 },
+      talentRanks: m.talentRanks && typeof m.talentRanks === 'object' ? m.talentRanks : { vitality: 0, greed: 0, crit: 0, magnetism: 0 },
       victories: Math.max(0, Math.round(Number(m.victories) || 0)),
       runsPlayed: Math.max(0, Math.round(Number(m.runsPlayed) || 0)),
       totalKills: Math.max(0, Math.round(Number(m.totalKills) || 0)),
@@ -1304,6 +1333,7 @@ function hydrateSurvivorSave(jsonString) {
     selectedWeaponId: 'shotgun',
     highestChapterUnlocked: 1,
     armoryRanks: { atk: 0, hp: 0, speed: 0, magnet: 0 },
+    talentRanks: { vitality: 0, greed: 0, crit: 0, magnetism: 0 },
     victories: 0,
     runsPlayed: 0,
     totalKills: 0,
@@ -1325,6 +1355,12 @@ function hydrateSurvivorSave(jsonString) {
       const val = Number(raw.armoryRanks?.[k] ?? 0);
       armoryRanks[k] = Number.isFinite(val) ? Math.max(0, Math.min(maxR, Math.round(val))) : 0;
     }
+    const talentKeys = ['vitality', 'greed', 'crit', 'magnetism'];
+    const talentRanks = {};
+    for (const k of talentKeys) {
+      const val = Number(raw.talentRanks?.[k] ?? 0);
+      talentRanks[k] = Number.isFinite(val) ? Math.max(0, Math.min(5, Math.round(val))) : 0;
+    }
     return {
       gold: Math.round(raw.gold),
       blueprints: Number.isFinite(Number(raw.blueprints)) ? Math.max(0, Math.round(Number(raw.blueprints))) : 5,
@@ -1333,6 +1369,7 @@ function hydrateSurvivorSave(jsonString) {
         ? Math.max(1, Math.min(4, Math.round(Number(raw.highestChapterUnlocked))))
         : 1,
       armoryRanks,
+      talentRanks,
       victories: Number.isFinite(Number(raw.victories)) ? Math.max(0, Math.round(Number(raw.victories))) : 0,
       runsPlayed: Number.isFinite(Number(raw.runsPlayed)) ? Math.max(0, Math.round(Number(raw.runsPlayed))) : 0,
       totalKills: Number.isFinite(Number(raw.totalKills)) ? Math.max(0, Math.round(Number(raw.totalKills))) : 0,
@@ -2400,9 +2437,6 @@ function loop(ts) {
     stepArpgWorld(game, dt, move);
     if (game.riftTier > lastObservedTier) {
       lastObservedTier = game.riftTier;
-      if (typeof awardParagonXp === 'function') {
-        awardParagonXp(game, 220);
-      }
       audioSys.playBell();
       triggerHaptic('double');
       persistArpg(profiles, activeClassId);

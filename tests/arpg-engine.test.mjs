@@ -6,6 +6,7 @@ import {
   GEAR_SLOTS,
   RIFT_AFFIXES,
   getRiftAffixesForTier,
+  getRiftLootMultiplier,
   awardParagonXp,
   createArpgGameState,
   triggerPrimaryAttack,
@@ -166,6 +167,7 @@ test('Elder Rift reaches 100% to spawn Rift Guardian Boss and defeating Boss inc
   stepArpgWorld(state, 0.05);
 
   assert.equal(state.riftTier, beforeTier + 1);
+  assert.equal(state.player.paragonLevel >= 1, true, 'Defeating Rift Guardian must award Paragon XP and level up from Tier 1->2');
   assert.equal(state.bossSpawned, false);
   assert.equal(state.riftProgress, 0);
   assert.equal(state.player.gemFragments > beforeFrags, true);
@@ -257,6 +259,8 @@ test('rift tier affixes scale deterministically and paragon XP levels up player 
   assert.deepEqual(getRiftAffixesForTier(1), []);
   assert.deepEqual(getRiftAffixesForTier(2), ['frenzied']);
   assert.deepEqual(getRiftAffixesForTier(4), ['frenzied', 'vampiric', 'explosive']);
+  assert.equal(getRiftLootMultiplier(1), 1);
+  assert.equal(getRiftLootMultiplier(4), 1.6);
 
   const state = createArpgGameState({ classId: 'vanguard', seed: 42 });
   assert.equal(state.player.paragonLevel, 0);
@@ -268,6 +272,29 @@ test('rift tier affixes scale deterministically and paragon XP levels up player 
   assert.equal(res.paragonLevel >= 1, true);
   assert.equal(Number.isNaN(state.player.combatRating), false);
   assert.equal(state.player.combatRating > crBefore, true);
+
+  // Verify Frenzied increases monster movement speed on Tier 2+
+  const t1 = createArpgGameState({ classId: 'vanguard', seed: 88 });
+  t1.riftTier = 1;
+  t1.monsters = [{ id: 'm1', name: 'A', kind: 'normal', affix: null, x: 6, y: 0, hp: 500, maxHp: 500, speed: 2.0, damage: 10, attackCd: 5, chillTimer: 0, burnTimer: 0, shieldHp: 0 }];
+  const t2 = createArpgGameState({ classId: 'vanguard', seed: 88 });
+  t2.riftTier = 2;
+  t2.monsters = [{ id: 'm1', name: 'A', kind: 'normal', affix: null, x: 6, y: 0, hp: 500, maxHp: 500, speed: 2.0, damage: 10, attackCd: 5, chillTimer: 0, burnTimer: 0, shieldHp: 0 }];
+  stepArpgWorld(t1, 0.5, { dx: 0, dy: 0 });
+  stepArpgWorld(t2, 0.5, { dx: 0, dy: 0 });
+  assert.equal(t2.monsters[0].x < t1.monsters[0].x, true, 'Frenzied Tier 2 monster must move faster than Tier 1');
+
+  // Verify Vampiric heals monster on hit on Tier 3+ and Explosive spawns hostile hazard on Tier 4+
+  const t4 = createArpgGameState({ classId: 'vanguard', seed: 91 });
+  t4.riftTier = 4;
+  t4.monsters = [{ id: 'mv', name: 'Vamp', kind: 'normal', affix: null, x: 0.5, y: 0, hp: 50, maxHp: 200, speed: 2.0, damage: 25, attackCd: 0, chillTimer: 0, burnTimer: 0, shieldHp: 0 }];
+  stepArpgWorld(t4, 0.05, { dx: 0, dy: 0 });
+  assert.equal(t4.monsters[0].hp > 50, true, 'Vampiric Tier 4 monster must heal on hit');
+
+  t4.monsters[0].hp = 1;
+  triggerPrimaryAttack(t4, t4.monsters[0].x, t4.monsters[0].y);
+  stepArpgWorld(t4, 0.05, { dx: 0, dy: 0 });
+  assert.equal(t4.hazards.some((h) => h.hostile && h.kind === 'molten_blast'), true, 'Explosive Tier 4 monster must spawn hostile death blast');
 });
 
 

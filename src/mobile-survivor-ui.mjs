@@ -621,6 +621,39 @@ function renderArmoryModal() {
       }
     });
   });
+
+  const tl = document.getElementById('talent-upgrades');
+  if (tl) {
+    tl.innerHTML = Object.values(TALENT_UPGRADES).map((up) => {
+      const rank = meta.talentRanks?.[up.id] || 0;
+      const maxed = rank >= up.maxRank;
+      const goldCost = up.baseCost + rank * up.costStep;
+      const afford = !maxed && meta.gold >= goldCost;
+      const btnText = maxed ? 'MAX' : `${goldCost}G`;
+      return `
+        <div class="upgrade-row">
+          <div class="upgrade-info">
+            <div class="upgrade-name">${up.name} (${rank}/${up.maxRank})</div>
+            <div class="upgrade-desc">${up.bonusDesc}</div>
+          </div>
+          <button type="button" class="btn-buy tabular" data-talent-key="${up.id}" ${afford ? '' : 'disabled'}>${btnText}</button>
+        </div>
+      `;
+    }).join('');
+    tl.querySelectorAll('[data-talent-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = purchaseTalentRank(meta, btn.getAttribute('data-talent-key'));
+        if (res.ok) {
+          meta = res.meta;
+          persistSurvivorMeta(meta);
+          survHaptic('medium');
+          survAudio.playTone(580, 820, 0.08, 'triangle', 0.05);
+          renderArmoryModal();
+          updateHudDom();
+        }
+      });
+    });
+  }
 }
 
 function renderSummaryModal() {

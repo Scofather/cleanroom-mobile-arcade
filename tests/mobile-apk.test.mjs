@@ -17,6 +17,7 @@ import {
   equipBagItem,
   upgradeGemRank,
   upgradeGearSlotRank,
+  awardParagonXp,
   stepArpgWorld
 } from '../src/arpg-engine.mjs';
 import {
@@ -32,6 +33,7 @@ import {
   createInitialSurvivorMeta,
   selectPrimaryWeapon,
   purchaseArmoryUpgrade,
+  purchaseTalentRank,
   recordRunSummary
 } from '../src/survivor-engine.mjs';
 
@@ -90,6 +92,7 @@ test('ARPG save serialization round-trips all 3 classes, gear essences, gem rank
   equipBagItem(arc, 'item-test-leg');
   upgradeGemRank(arc, 0);
   upgradeGearSlotRank(arc, 'weapon');
+  awardParagonXp(arc, 240);
 
   const json = serializeArpgSave(profiles, 'arcanist');
   const hydrated = hydrateArpgSave(json);
@@ -100,8 +103,18 @@ test('ARPG save serialization round-trips all 3 classes, gear essences, gem rank
   assert.equal(hydrated.profiles.arcanist.player.gear.weapon.essence.id, 'meteor_shower');
   assert.equal(hydrated.profiles.arcanist.player.gems[0].rank, 2);
   assert.equal(hydrated.profiles.arcanist.player.slotRanks.weapon, 1);
+  assert.equal(hydrated.profiles.arcanist.player.paragonLevel, arc.player.paragonLevel);
+  assert.equal(hydrated.profiles.arcanist.player.paragonXp, arc.player.paragonXp);
   assert.equal(hydrated.profiles.arcanist.player.combatRating, arc.player.combatRating);
   assert.equal(typeof hydrated.profiles.arcanist._rng, 'function');
+
+  // Legacy v1.8.0 save missing paragon fields must default safely to 0
+  const legacyObj = JSON.parse(json);
+  delete legacyObj.profiles.arcanist.player.paragonLevel;
+  delete legacyObj.profiles.arcanist.player.paragonXp;
+  const legacyHydrated = hydrateArpgSave(JSON.stringify(legacyObj));
+  assert.equal(legacyHydrated.profiles.arcanist.player.paragonLevel, 0);
+  assert.equal(legacyHydrated.profiles.arcanist.player.paragonXp, 0);
 
   // Ensure restored state runs world ticks without errors
   stepArpgWorld(hydrated.profiles.arcanist, 0.05, { dx: 1, dy: 0 });
@@ -112,10 +125,11 @@ test('ARPG save serialization round-trips all 3 classes, gear essences, gem rank
   assert.ok(fallback.profiles.gravewarden);
 });
 
-test('Survivor meta save serialization round-trips gold, blueprints, selectedWeaponId, armoryRanks, and rejects corrupt JSON safely', () => {
+test('Survivor meta save serialization round-trips gold, blueprints, selectedWeaponId, armoryRanks, talentRanks, and rejects corrupt JSON safely', () => {
   let meta = createInitialSurvivorMeta();
   meta = selectPrimaryWeapon(meta, 'revolver').meta;
   meta = purchaseArmoryUpgrade(meta, 'atk').meta;
+  meta = purchaseTalentRank(meta, 'vitality').meta;
   meta = recordRunSummary(meta, { runStatus: 'victory', chapter: 1, chapterTime: 360, kills: 145, goldEarned: 320, blueprintsEarned: 3 });
 
   const json = serializeSurvivorSave(meta);
@@ -123,11 +137,22 @@ test('Survivor meta save serialization round-trips gold, blueprints, selectedWea
 
   assert.equal(restored.selectedWeaponId, 'revolver');
   assert.equal(restored.armoryRanks.atk, 1);
+  assert.equal(restored.talentRanks.vitality, 1);
+  assert.equal(restored.talentRanks.greed, 0);
   assert.equal(restored.highestChapterUnlocked, 2);
   assert.equal(restored.victories, 1);
   assert.equal(restored.totalKills, 145);
   assert.equal(restored.gold, meta.gold);
   assert.equal(restored.blueprints, meta.blueprints);
+
+  // Legacy v1.8.0 save missing talentRanks must default cleanly to zeros
+  const legacyObj = JSON.parse(json);
+  delete legacyObj.survivor.talentRanks;
+  const legacyRestored = hydrateSurvivorSave(JSON.stringify(legacyObj));
+  assert.deepEqual(legacyRestored.talentRanks, { vitality: 0, greed: 0, crit: 0, magnetism: 0 });
+  const legacyImport = parseSurvivorSaveImport(JSON.stringify(legacyObj));
+  assert.equal(legacyImport.ok, true);
+  assert.deepEqual(legacyImport.meta.talentRanks, { vitality: 0, greed: 0, crit: 0, magnetism: 0 });
 
   for (const bad of [null, '', '{bad', '{"gold":-50}']) {
     const fb = hydrateSurvivorSave(bad);
@@ -213,10 +238,10 @@ test('offline APK web assets contain zero external URLs, zero purple tokens, and
 
 test('all four signed Android release APKs pass zipalign, apksigner verify, and contain required entries', () => {
   const apks = [
-    path.join(ROOT, 'apks', 'ApexShift-v1.8.0-release.apk'),
-    path.join(ROOT, 'apks', 'AbyssalRift-v1.8.0-release.apk'),
-    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.8.0-release.apk'),
-    path.join(ROOT, 'apks', 'Blokemons-v1.8.0-release.apk')
+    path.join(ROOT, 'apks', 'ApexShift-v1.9.0-release.apk'),
+    path.join(ROOT, 'apks', 'AbyssalRift-v1.9.0-release.apk'),
+    path.join(ROOT, 'apks', 'OutbreakProtocol-v1.9.0-release.apk'),
+    path.join(ROOT, 'apks', 'Blokemons-v1.9.0-release.apk')
   ];
 
   const blkMainJava = fs.readFileSync(

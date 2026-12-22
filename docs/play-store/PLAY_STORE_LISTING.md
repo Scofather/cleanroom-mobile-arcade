@@ -1,9 +1,9 @@
-# Google Play Store Launch Pack — Cleanroom Mobile Arcade (`v1.8.0`)
+# Google Play Store Launch Pack — Cleanroom Mobile Arcade (`v1.9.0`, API 36)
 
-Ready-to-paste copy and Play Console form answers for all four offline games.
+Ready-to-paste copy and Play Console form answers for all four offline games (`versionCode 110`, `minSdk 26`, `targetSdk 36`).
 Default monetization assumption: **Paid upfront (no ads, no `INTERNET` permission, zero SDKs)** — fastest path to revenue.
 
-> Privacy Policy URL (after copying `docs/play-store/privacy.html` to `scofather.github.io`):
+> Privacy Policy URL (after merging `add-privacy-policy` in `scofather.github.io`):
 > `https://scofather.github.io/privacy.html`
 
 ---
@@ -17,10 +17,11 @@ Default monetization assumption: **Paid upfront (no ads, no `INTERNET` permissio
   - All save data stays on device (with optional user-initiated JSON export/import).
 - **Content rating (IARC):** Complete questionnaire in Play Console (check mild fantasy/cartoon violence as appropriate for *Outbreak Protocol* and *Abyssal Rift*).
 - **Target audience:** 13+ (avoids extra Families Policy requirements unless you specifically target children).
-- **Required Graphics per App:**
-  - Hi-res icon: `512×512` PNG
-  - Feature graphic: `1024×500` PNG
-  - Phone screenshots: minimum 2 (9:16 portrait or 16:9 landscape)
+- **Required Graphics per App (generated under `docs/play-store/assets/`):**
+  - Hi-res icon: `512×512` PNG (`<slug>-icon-512.png`)
+  - Feature graphic: `1024×500` PNG (`<slug>-feature-1024x500.png`)
+  - Phone screenshots: minimum 2 (9:16 portrait or 16:9 landscape; first capture saved at `screenshots/<slug>-screen-1.png`)
+- **Signed AAB Build:** run `node scripts/build-aabs.mjs` with your private upload keystore env vars (`CLEANROOM_KEYSTORE_PATH`, `CLEANROOM_KEYSTORE_PASS`, `CLEANROOM_KEY_PASS`, `CLEANROOM_KEY_ALIAS`). Outputs to `aabs/<App>-v1.9.0-release.aab` (gitignored).
 
 ---
 
@@ -65,7 +66,7 @@ Default monetization assumption: **Paid upfront (no ads, no `INTERNET` permissio
 
 ## 3. Apex Shift: Street Drag
 
-- **Package ID:** `com.cleanroom.apexshift`
+- **Package ID:** `com.cleanroomarcade.apexshift`
 - **Category:** Game → Racing
 - **Suggested Price:** \$0.99
 - **Short description (73 chars):**
@@ -83,7 +84,7 @@ Default monetization assumption: **Paid upfront (no ads, no `INTERNET` permissio
 
 ## 4. Abyssal Rift: Immortal
 
-- **Package ID:** `com.cleanroom.abyssalrift`
+- **Package ID:** `com.cleanroomarcade.abyssalrift`
 - **Category:** Game → Role Playing
 - **Suggested Price:** \$1.99
 - **Short description (74 chars):**

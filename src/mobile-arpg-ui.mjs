@@ -797,9 +797,6 @@ function loop(ts) {
     stepArpgWorld(game, dt, move);
     if (game.riftTier > lastObservedTier) {
       lastObservedTier = game.riftTier;
-      if (typeof awardParagonXp === 'function') {
-        awardParagonXp(game, 220);
-      }
       audioSys.playBell();
       triggerHaptic('double');
       persistArpg(profiles, activeClassId);
