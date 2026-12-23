@@ -17,6 +17,10 @@ const KEY_PASS = process.env.CLEANROOM_KEY_PASS || KEYSTORE_PASS;
 const KEY_ALIAS = process.env.CLEANROOM_KEY_ALIAS || 'cleanroom';
 const VERSION_CODE = '110';
 const VERSION_NAME = '1.9.0';
+// Apps released ahead of the others. Pass app keys as arguments to build only those.
+const APP_VERSIONS = { blokemons: { code: '111', name: '1.9.1' } };
+const versionFor = (appKey) => APP_VERSIONS[appKey] || { code: VERSION_CODE, name: VERSION_NAME };
+const ONLY = process.argv.slice(2);
 const APKS_DIR = path.join(ROOT, 'apks');
 
 function stripEsmModuleSyntax(source) {
@@ -125,8 +129,8 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
     '--java', genDir,
     '--min-sdk-version', '26',
     '--target-sdk-version', '36',
-    '--version-code', VERSION_CODE,
-    '--version-name', VERSION_NAME,
+    '--version-code', versionFor(appKey).code,
+    '--version-name', versionFor(appKey).name,
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -200,25 +204,13 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
 }
 
 ensureKeystore();
-const out1 = buildApk({
-  appKey: 'apexshift',
-  apkFileName: `ApexShift-v${VERSION_NAME}-release.apk`,
-  homeCopyName: 'ApexShift.apk'
-});
-const out2 = buildApk({
-  appKey: 'abyssalrift',
-  apkFileName: `AbyssalRift-v${VERSION_NAME}-release.apk`,
-  homeCopyName: 'AbyssalRift.apk'
-});
-const out3 = buildApk({
-  appKey: 'outbreakprotocol',
-  apkFileName: `OutbreakProtocol-v${VERSION_NAME}-release.apk`,
-  homeCopyName: 'OutbreakProtocol.apk'
-});
-const out4 = buildApk({
-  appKey: 'blokemons',
-  apkFileName: `Blokemons-v${VERSION_NAME}-release.apk`,
-  homeCopyName: 'Blokemons.apk'
-});
+const built = [
+  { appKey: 'apexshift', title: 'ApexShift', homeCopyName: 'ApexShift.apk' },
+  { appKey: 'abyssalrift', title: 'AbyssalRift', homeCopyName: 'AbyssalRift.apk' },
+  { appKey: 'outbreakprotocol', title: 'OutbreakProtocol', homeCopyName: 'OutbreakProtocol.apk' },
+  { appKey: 'blokemons', title: 'Blokemons', homeCopyName: 'Blokemons.apk' }
+]
+  .filter(({ appKey }) => !ONLY.length || ONLY.includes(appKey))
+  .map(({ title, ...app }) => buildApk({ ...app, apkFileName: `${title}-v${versionFor(app.appKey).name}-release.apk` }));
 
-console.log(JSON.stringify({ built: [out1, out2, out3, out4] }, null, 2));
+console.log(JSON.stringify({ built }, null, 2));

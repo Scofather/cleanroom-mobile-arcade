@@ -17,6 +17,10 @@ const KEY_PASS = process.env.CLEANROOM_KEY_PASS || KEYSTORE_PASS;
 const KEY_ALIAS = process.env.CLEANROOM_KEY_ALIAS || 'cleanroom';
 const VERSION_CODE = '110';
 const VERSION_NAME = '1.9.0';
+// Apps released ahead of the others. Pass app keys as arguments to build only those.
+const APP_VERSIONS = { blokemons: { code: '111', name: '1.9.1' } };
+const versionFor = (appKey) => APP_VERSIONS[appKey] || { code: VERSION_CODE, name: VERSION_NAME };
+const ONLY = process.argv.slice(2);
 const AABS_DIR = path.join(ROOT, 'aabs');
 
 function ensureKeystore() {
@@ -89,8 +93,8 @@ function buildAab({ appKey, aabFileName }) {
     '--java', genDir,
     '--min-sdk-version', '26',
     '--target-sdk-version', '36',
-    '--version-code', VERSION_CODE,
-    '--version-name', VERSION_NAME,
+    '--version-code', versionFor(appKey).code,
+    '--version-name', versionFor(appKey).name,
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -170,10 +174,12 @@ with zipfile.ZipFile(proto_path, 'r') as src, zipfile.ZipFile(out_path, 'w', zip
 
 ensureKeystore();
 const built = [
-  buildAab({ appKey: 'apexshift', aabFileName: `ApexShift-v${VERSION_NAME}-release.aab` }),
-  buildAab({ appKey: 'abyssalrift', aabFileName: `AbyssalRift-v${VERSION_NAME}-release.aab` }),
-  buildAab({ appKey: 'outbreakprotocol', aabFileName: `OutbreakProtocol-v${VERSION_NAME}-release.aab` }),
-  buildAab({ appKey: 'blokemons', aabFileName: `Blokemons-v${VERSION_NAME}-release.aab` })
-];
+  { appKey: 'apexshift', title: 'ApexShift' },
+  { appKey: 'abyssalrift', title: 'AbyssalRift' },
+  { appKey: 'outbreakprotocol', title: 'OutbreakProtocol' },
+  { appKey: 'blokemons', title: 'Blokemons' }
+]
+  .filter(({ appKey }) => !ONLY.length || ONLY.includes(appKey))
+  .map(({ title, ...app }) => buildAab({ ...app, aabFileName: `${title}-v${versionFor(app.appKey).name}-release.aab` }));
 
 console.log(JSON.stringify({ built }, null, 2));
