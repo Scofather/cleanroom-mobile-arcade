@@ -280,6 +280,13 @@ function survNextId(state, prefix) {
   return `${prefix}-${state._seq}`;
 }
 
+export const TALENT_UPGRADES = {
+  vitality: { id: 'vitality', name: 'Iron Vitality', maxRank: 5, baseCost: 150, costStep: 120, bonusDesc: '+12% Max HP per rank' },
+  greed: { id: 'greed', name: 'Scavenger Instinct', maxRank: 5, baseCost: 180, costStep: 140, bonusDesc: '+15% Gold Gain per rank' },
+  crit: { id: 'crit', name: 'Precision Optics', maxRank: 5, baseCost: 200, costStep: 160, bonusDesc: '+4% Crit Chance per rank' },
+  magnetism: { id: 'magnetism', name: 'Vacuum Core', maxRank: 5, baseCost: 160, costStep: 130, bonusDesc: '+15% XP Magnet per rank' }
+};
+
 export function createInitialSurvivorMeta() {
   return {
     gold: 400,
@@ -287,6 +294,7 @@ export function createInitialSurvivorMeta() {
     selectedWeaponId: 'shotgun',
     highestChapterUnlocked: 1,
     armoryRanks: { atk: 0, hp: 0, speed: 0, magnet: 0 },
+    talentRanks: { vitality: 0, greed: 0, crit: 0, magnetism: 0 },
     victories: 0,
     runsPlayed: 0,
     totalKills: 0,
@@ -332,6 +340,37 @@ export function purchaseArmoryUpgrade(meta, key) {
   };
 }
 
+export function purchaseTalentRank(meta, key) {
+  const spec = TALENT_UPGRADES[key];
+  if (!spec) {
+    return { ok: false, reason: 'Unknown talent upgrade', meta };
+  }
+  const talentRanks = meta.talentRanks || {};
+  const rank = talentRanks[key] || 0;
+  if (rank >= spec.maxRank) {
+    return { ok: false, reason: 'Already at max rank', meta };
+  }
+  const cost = spec.baseCost + rank * spec.costStep;
+  if ((meta.gold || 0) < cost) {
+    return { ok: false, reason: `Need ${cost} Gold`, meta };
+  }
+  return {
+    ok: true,
+    meta: {
+      ...meta,
+      gold: meta.gold - cost,
+      talentRanks: { ...talentRanks, [key]: rank + 1 }
+    }
+  };
+}
+
+export function rollLuckyChestCount(rng = Math.random) {
+  const r = rng();
+  if (r >= 0.92) return 5;
+  if (r >= 0.65) return 3;
+  return 1;
+}
+
 export function recordRunSummary(meta, runState) {
   const won = runState?.runStatus === 'victory';
   const ch = Math.max(1, Number(runState?.chapter) || 1);
@@ -356,6 +395,7 @@ export function recordRunSummary(meta, runState) {
 
 function recalcPlayerMultipliers(state) {
   const ranks = state.armoryRanks || { atk: 0, hp: 0, speed: 0, magnet: 0 };
+  const tr = state.talentRanks || { vitality: 0, greed: 0, crit: 0, magnetism: 0 };
   const ps = state.passiveSupplies || {};
   const rBullet = ps.hi_power_bullet?.stars || 0;
   const rCube = ps.energy_cube?.stars || 0;
@@ -367,7 +407,7 @@ function recalcPlayerMultipliers(state) {
 
   const p = state.player;
   const prevMaxHp = p.maxHp || 240;
-  p.maxHp = Math.round(240 * (1 + (ranks.hp || 0) * 0.18));
+  p.maxHp = Math.round(240 * (1 + (ranks.hp || 0) * 0.18 + (tr.vitality || 0) * 0.12));
   if (p.maxHp > prevMaxHp) {
     p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - prevMaxHp));
   }
@@ -378,8 +418,9 @@ function recalcPlayerMultipliers(state) {
   p.baseSpeed = Number((4.8 * (1 + (ranks.speed || 0) * 0.06) * (1 + rBoots * 0.08)).toFixed(3));
   p.projSpeedMult = Number((1 + rScroll * 0.10).toFixed(3));
   p.xpMult = Number((1 + rScroll * 0.10).toFixed(3));
-  p.goldMult = Number((1 + rOil * 0.12).toFixed(3));
-  p.magnetRadius = Number((2.4 * (1 + (ranks.magnet || 0) * 0.20)).toFixed(3));
+  p.goldMult = Number((1 + rOil * 0.12 + (tr.greed || 0) * 0.15).toFixed(3));
+  p.critChance = Number(((tr.crit || 0) * 0.04).toFixed(3));
+  p.magnetRadius = Number((2.4 * (1 + (ranks.magnet || 0) * 0.20 + (tr.magnetism || 0) * 0.15)).toFixed(3));
 }
 
 export function createSurvivorRunState({ meta = createInitialSurvivorMeta(), chapter = 1, seed = 101 } = {}) {
@@ -398,6 +439,7 @@ export function createSurvivorRunState({ meta = createInitialSurvivorMeta(), cha
     realTime: 0,
     runStatus: 'playing',
     armoryRanks: { ...(meta?.armoryRanks || { atk: 0, hp: 0, speed: 0, magnet: 0 }) },
+    talentRanks: { vitality: 0, greed: 0, crit: 0, magnetism: 0, ...(meta?.talentRanks || {}) },
     kills: 0,
     goldEarned: 0,
     blueprintsEarned: 0,
@@ -433,6 +475,7 @@ export function createSurvivorRunState({ meta = createInitialSurvivorMeta(), cha
       projSpeedMult: 1,
       xpMult: 1,
       goldMult: 1,
+      critChance: 0,
       magnetRadius: 2.4,
       level: 1,
       xp: 0,
@@ -849,8 +892,7 @@ export function chooseDraftOption(state, optionId) {
 }
 
 function buildChestDrop(state) {
-  const r = state._rng();
-  const rolls = r < 0.55 ? 1 : r < 0.85 ? 3 : 5;
+  const rolls = rollLuckyChestCount(state._rng);
   const rewards = [];
   for (let i = 0; i < rolls; i++) {
     const evos = getQualifiedEvoOptions(state).filter(
@@ -941,7 +983,8 @@ function pushFxEvent(state, ev) {
 
 function damageEnemy(state, e, dmg, skillId, kbX = 0, kbY = 0) {
   if (!e || e.hp <= 0) return;
-  const amount = Math.max(1, Math.round(dmg));
+  const critRoll = (state.player?.critChance || 0) > 0 && state._rng() < state.player.critChance;
+  const amount = Math.max(1, Math.round(critRoll ? dmg * 1.65 : dmg));
   e.hp -= amount;
   e.hitFlash = 0.11;
   state.damageDealt[skillId] = (state.damageDealt[skillId] || 0) + amount;
@@ -957,7 +1000,7 @@ function damageEnemy(state, e, dmg, skillId, kbX = 0, kbY = 0) {
     x: e.x,
     y: e.y,
     amount,
-    crit: amount >= 75 || e.kind === 'boss' || e.kind === 'elite'
+    crit: critRoll || amount >= 75 || e.kind === 'boss' || e.kind === 'elite'
   });
 }
 

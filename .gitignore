@@ -5,3 +5,4 @@ android/*/build/
 *.jks
 *.keystore
 apks/*.idsig
+aabs/

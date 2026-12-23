@@ -6,10 +6,13 @@ import {
   ACTIVE_SKILLS,
   PASSIVE_SUPPLIES,
   ARMORY_UPGRADES,
+  TALENT_UPGRADES,
   CHAPTER_DURATION_SEC,
   BOSS_SCHEDULE_SEC,
   createInitialSurvivorMeta,
   purchaseArmoryUpgrade,
+  purchaseTalentRank,
+  rollLuckyChestCount,
   selectPrimaryWeapon,
   recordRunSummary,
   createSurvivorRunState,
@@ -388,3 +391,44 @@ test('kill-streak combo triggers Overdrive surge and excess XP gems consolidate 
   assert.equal(actualXp, expectedXp, 'Gem consolidation must preserve total XP value');
 });
 
+test('talent ranks upgrade safely, reject bad keys/funds, and lucky chest rolls return 1/3/5', () => {
+  assert.equal(typeof TALENT_UPGRADES, 'object');
+  const meta = createInitialSurvivorMeta();
+  assert.equal(typeof meta.talentRanks, 'object');
+
+  const badKey = purchaseTalentRank(meta, 'nonexistent');
+  assert.equal(badKey.ok, false);
+  assert.equal(badKey.meta.gold, meta.gold);
+
+  const ok = purchaseTalentRank(meta, 'vitality');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.meta.talentRanks.vitality, 1);
+  assert.equal(ok.meta.gold < meta.gold, true);
+
+  const broke = purchaseTalentRank({ ...ok.meta, gold: 0 }, 'vitality');
+  assert.equal(broke.ok, false);
+  assert.equal(broke.meta.talentRanks.vitality, 1);
+
+  const seen = new Set();
+  for (const sample of [0.1, 0.75, 0.96]) {
+    const count = rollLuckyChestCount(() => sample);
+    assert.equal([1, 3, 5].includes(count), true);
+    seen.add(count);
+  }
+  assert.deepEqual([...seen].sort((a, b) => a - b), [1, 3, 5]);
+
+  // Verify talentRanks actually scale run stats inside createSurvivorRunState
+  let buffed = createInitialSurvivorMeta();
+  buffed = { ...buffed, gold: 5000 };
+  buffed = purchaseTalentRank(buffed, 'vitality').meta;
+  buffed = purchaseTalentRank(buffed, 'greed').meta;
+  buffed = purchaseTalentRank(buffed, 'crit').meta;
+  buffed = purchaseTalentRank(buffed, 'magnetism').meta;
+  const baseRun = createSurvivorRunState({ meta: createInitialSurvivorMeta(), chapter: 1, seed: 77 });
+  const buffedRun = createSurvivorRunState({ meta: buffed, chapter: 1, seed: 77 });
+
+  assert.equal(buffedRun.player.maxHp > baseRun.player.maxHp, true, 'vitality talent must raise maxHp');
+  assert.equal(buffedRun.player.goldMult > baseRun.player.goldMult, true, 'greed talent must raise goldMult');
+  assert.equal(buffedRun.player.critChance, 0.04, 'crit talent rank 1 must grant 4% critChance');
+  assert.equal(buffedRun.player.magnetRadius > baseRun.player.magnetRadius, true, 'magnetism talent must raise magnetRadius');
+});

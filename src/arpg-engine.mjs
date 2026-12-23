@@ -4,6 +4,24 @@ export const RARITIES = ['common', 'magic', 'rare', 'legendary'];
 export const ARENA_HALF_SIZE = 12;
 export const CR_PER_SLOT_RANK = 12;
 
+export const RIFT_AFFIXES = {
+  frenzied: { id: 'frenzied', name: 'Frenzied', speedMult: 1.18, lootBonus: 0.15 },
+  vampiric: { id: 'vampiric', name: 'Vampiric', leechRatio: 0.08, lootBonus: 0.2 },
+  explosive: { id: 'explosive', name: 'Explosive', blastRadius: 1.8, lootBonus: 0.25 }
+};
+
+export function getRiftAffixesForTier(tier) {
+  const t = Math.max(1, Math.floor(Number(tier) || 1));
+  const keys = Object.keys(RIFT_AFFIXES);
+  const count = Math.min(keys.length, Math.max(0, t - 1));
+  return keys.slice(0, count);
+}
+
+export function getRiftLootMultiplier(tier) {
+  const bonus = getRiftAffixesForTier(tier).reduce((sum, id) => sum + (RIFT_AFFIXES[id]?.lootBonus || 0), 0);
+  return Number((1 + bonus).toFixed(2));
+}
+
 export const ARPG_CLASSES = {
   vanguard: {
     id: 'vanguard',
@@ -146,8 +164,9 @@ function createStarterItem(state, slot, classId) {
 
 export function recalculatePlayerStats(state) {
   const cls = ARPG_CLASSES[state.player.classId];
-  let cr = 40 + (state.player.level - 1) * 18;
-  let bonusHp = (state.player.level - 1) * 48;
+  const paragonLevel = Math.max(0, Number(state.player.paragonLevel) || 0);
+  let cr = 40 + (state.player.level - 1) * 18 + paragonLevel * 10;
+  let bonusHp = (state.player.level - 1) * 48 + paragonLevel * 24;
   const essences = [];
 
   for (const slot of GEAR_SLOTS) {
@@ -178,6 +197,24 @@ export function recalculatePlayerStats(state) {
   state.player.combatRating = cr;
   state.player.activeEssences = essences;
   return state;
+}
+
+export function awardParagonXp(state, amount) {
+  const gain = Math.max(0, Math.floor(Number(amount) || 0));
+  state.player.paragonLevel = Math.max(0, Number(state.player.paragonLevel) || 0);
+  state.player.paragonXp = Math.max(0, Number(state.player.paragonXp) || 0) + gain;
+  let leveledUp = false;
+  while (true) {
+    const req = 200 + state.player.paragonLevel * 100;
+    if (state.player.paragonXp < req) break;
+    state.player.paragonXp -= req;
+    state.player.paragonLevel += 1;
+    leveledUp = true;
+  }
+  if (leveledUp) {
+    recalculatePlayerStats(state);
+  }
+  return { leveledUp, paragonLevel: state.player.paragonLevel };
 }
 
 function rollItemDrop(state, x, y, forceRarity = null) {
@@ -314,6 +351,8 @@ export function createArpgGameState({ classId = 'vanguard', seed = 1337 } = {}) 
       level: 1,
       xp: 0,
       xpToNext: 120,
+      paragonLevel: 0,
+      paragonXp: 0,
       comboStep: 0,
       comboResetTimer: 0,
       ultimateCharge: 0,
@@ -405,6 +444,8 @@ function grantPlayerXp(state, amount) {
 }
 
 function processMonsterDeaths(state) {
+  const tierAffixes = getRiftAffixesForTier(state.riftTier);
+  const lootMult = getRiftLootMultiplier(state.riftTier);
   const alive = [];
   for (const m of state.monsters) {
     if (m.hp > 0) {
@@ -424,6 +465,18 @@ function processMonsterDeaths(state) {
         damage: Math.round(m.damage * 1.5),
         hostile: true
       });
+    } else if (m.kind !== 'boss' && tierAffixes.includes('explosive')) {
+      state.hazards.push({
+        id: nextId(state, 'haz'),
+        kind: 'molten_blast',
+        x: m.x,
+        y: m.y,
+        radius: RIFT_AFFIXES.explosive.blastRadius,
+        ttl: 0.95,
+        maxTtl: 0.95,
+        damage: Math.round(m.damage * 1.15),
+        hostile: true
+      });
     }
 
     if (m.kind === 'boss') {
@@ -433,13 +486,14 @@ function processMonsterDeaths(state) {
       state.riftProgress = 0;
       state.player.gemFragments += 4 + state.riftTier;
       state.riftTier += 1;
+      awardParagonXp(state, 120 + state.riftTier * 40);
       state.drops.push(rollItemDrop(state, m.x, m.y, 'legendary'));
       state.drops.push({
         id: nextId(state, 'drop'),
         kind: 'gold',
         x: m.x + 0.6,
         y: m.y + 0.2,
-        amount: 180 * state.riftTier
+        amount: Math.round(180 * state.riftTier * lootMult)
       });
       addCallout(state, `RIFT TIER ${state.riftTier}!`, 'boss', m.x, m.y - 1.1);
     } else if (m.kind === 'elite') {
@@ -457,7 +511,7 @@ function processMonsterDeaths(state) {
           kind: 'gold',
           x: m.x,
           y: m.y,
-          amount: 18 + state.riftTier * 8
+          amount: Math.round((18 + state.riftTier * 8) * lootMult)
         });
       }
       if (state._rng() < 0.32) {
@@ -969,13 +1023,15 @@ export function stepArpgWorld(state, dt, inputMove = { dx: 0, dy: 0 }) {
   state.summons = activeSummons;
 
   // Monster AI & boss telegraphs
+  const tierAffixes = getRiftAffixesForTier(state.riftTier);
   for (const m of state.monsters) {
     if (m.chillTimer > 0) m.chillTimer = Math.max(0, m.chillTimer - dt);
     if (m.burnTimer > 0) m.burnTimer = Math.max(0, m.burnTimer - dt);
     m.attackCd = Math.max(0, m.attackCd - dt);
 
     const d = dist(m.x, m.y, state.player.x, state.player.y);
-    const spd = m.chillTimer > 0 ? m.speed * 0.5 : m.speed;
+    const baseSpd = m.chillTimer > 0 ? m.speed * 0.5 : m.speed;
+    const spd = tierAffixes.includes('frenzied') ? baseSpd * RIFT_AFFIXES.frenzied.speedMult : baseSpd;
     if (d > 1.35) {
       m.x += ((state.player.x - m.x) / d) * spd * dt;
       m.y += ((state.player.y - m.y) / d) * spd * dt;
@@ -986,6 +1042,8 @@ export function stepArpgWorld(state, dt, inputMove = { dx: 0, dy: 0 }) {
         addCallout(state, `-${m.damage}`, 'dmg_taken', state.player.x, state.player.y - 0.6);
         if (m.affix === 'vampiric') {
           m.hp = Math.min(m.maxHp, m.hp + Math.round(m.damage * 0.7));
+        } else if (tierAffixes.includes('vampiric')) {
+          m.hp = Math.min(m.maxHp, m.hp + Math.max(1, Math.round(m.damage * RIFT_AFFIXES.vampiric.leechRatio)));
         }
       }
     }

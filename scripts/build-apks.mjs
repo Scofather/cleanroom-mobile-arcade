@@ -6,9 +6,17 @@ import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ARTIFACT_DIR = process.env.ARTIFACT_DIR || '';
 const BUILD_TOOLS = '/opt/android-sdk/build-tools/35.0.0';
-const ANDROID_JAR = '/opt/android-sdk/platforms/android-35/android.jar';
+const ANDROID_JAR = '/opt/android-sdk/platforms/android-36/android.jar';
 const KEYSTORE_DIR = path.join(ROOT, 'android', 'keystore');
-const KEYSTORE_PATH = path.join(KEYSTORE_DIR, 'cleanroom-release.p12');
+// For Google Play uploads, set CLEANROOM_KEYSTORE_PATH / CLEANROOM_KEYSTORE_PASS /
+// CLEANROOM_KEY_PASS / CLEANROOM_KEY_ALIAS to your private upload keystore.
+// Do NOT upload binaries signed with the local dev fallback password to Google Play.
+const KEYSTORE_PATH = process.env.CLEANROOM_KEYSTORE_PATH || path.join(KEYSTORE_DIR, 'cleanroom-release.p12');
+const KEYSTORE_PASS = process.env.CLEANROOM_KEYSTORE_PASS || 'cleanroom2026';
+const KEY_PASS = process.env.CLEANROOM_KEY_PASS || KEYSTORE_PASS;
+const KEY_ALIAS = process.env.CLEANROOM_KEY_ALIAS || 'cleanroom';
+const VERSION_CODE = '110';
+const VERSION_NAME = '1.9.0';
 const APKS_DIR = path.join(ROOT, 'apks');
 
 function stripEsmModuleSyntax(source) {
@@ -48,18 +56,24 @@ function bundleAppJs(appKey) {
 }
 
 function ensureKeystore() {
+  if (process.env.CLEANROOM_KEYSTORE_PATH) {
+    if (!fs.existsSync(KEYSTORE_PATH)) {
+      throw new Error(`CLEANROOM_KEYSTORE_PATH not found: ${KEYSTORE_PATH}`);
+    }
+    return;
+  }
   fs.mkdirSync(KEYSTORE_DIR, { recursive: true });
   if (fs.existsSync(KEYSTORE_PATH)) return;
   execFileSync('keytool', [
     '-genkeypair', '-v',
     '-keystore', KEYSTORE_PATH,
     '-storetype', 'PKCS12',
-    '-alias', 'cleanroom',
+    '-alias', KEY_ALIAS,
     '-keyalg', 'RSA',
     '-keysize', '2048',
     '-validity', '10000',
-    '-storepass', 'cleanroom2026',
-    '-keypass', 'cleanroom2026',
+    '-storepass', KEYSTORE_PASS,
+    '-keypass', KEY_PASS,
     '-dname', 'CN=Cleanroom Arcade, OU=Mobile, O=Cleanroom Arcade, L=San Francisco, ST=CA, C=US'
   ], { stdio: 'pipe' });
 }
@@ -110,9 +124,9 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
     '--manifest', path.join(appDir, 'AndroidManifest.xml'),
     '--java', genDir,
     '--min-sdk-version', '26',
-    '--target-sdk-version', '35',
-    '--version-code', '109',
-    '--version-name', '1.8.0',
+    '--target-sdk-version', '36',
+    '--version-code', VERSION_CODE,
+    '--version-name', VERSION_NAME,
     '-A', assetsDir,
     '--auto-add-overlay',
     resZip
@@ -152,18 +166,19 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
   const alignedApk = path.join(buildDir, 'aligned.apk');
   execFileSync(path.join(BUILD_TOOLS, 'zipalign'), ['-p', '-f', '4', linkedApk, alignedApk], { stdio: 'pipe' });
 
-  // 9. Sign v1 + v2 + v3
+  // 9. Sign v1 + v2 + v3 (disable v4 so no stray .idsig files are written)
   fs.mkdirSync(APKS_DIR, { recursive: true });
   const finalApk = path.join(APKS_DIR, apkFileName);
   execFileSync(path.join(BUILD_TOOLS, 'apksigner'), [
     'sign',
     '--ks', KEYSTORE_PATH,
-    '--ks-pass', 'pass:cleanroom2026',
-    '--key-pass', 'pass:cleanroom2026',
-    '--ks-key-alias', 'cleanroom',
+    '--ks-pass', `pass:${KEYSTORE_PASS}`,
+    '--key-pass', `pass:${KEY_PASS}`,
+    '--ks-key-alias', KEY_ALIAS,
     '--v1-signing-enabled', 'true',
     '--v2-signing-enabled', 'true',
     '--v3-signing-enabled', 'true',
+    '--v4-signing-enabled', 'false',
     '--out', finalApk,
     alignedApk
   ], { stdio: 'pipe' });
@@ -187,22 +202,22 @@ function buildApk({ appKey, apkFileName, homeCopyName }) {
 ensureKeystore();
 const out1 = buildApk({
   appKey: 'apexshift',
-  apkFileName: 'ApexShift-v1.8.0-release.apk',
+  apkFileName: `ApexShift-v${VERSION_NAME}-release.apk`,
   homeCopyName: 'ApexShift.apk'
 });
 const out2 = buildApk({
   appKey: 'abyssalrift',
-  apkFileName: 'AbyssalRift-v1.8.0-release.apk',
+  apkFileName: `AbyssalRift-v${VERSION_NAME}-release.apk`,
   homeCopyName: 'AbyssalRift.apk'
 });
 const out3 = buildApk({
   appKey: 'outbreakprotocol',
-  apkFileName: 'OutbreakProtocol-v1.8.0-release.apk',
+  apkFileName: `OutbreakProtocol-v${VERSION_NAME}-release.apk`,
   homeCopyName: 'OutbreakProtocol.apk'
 });
 const out4 = buildApk({
   appKey: 'blokemons',
-  apkFileName: 'Blokemons-v1.8.0-release.apk',
+  apkFileName: `Blokemons-v${VERSION_NAME}-release.apk`,
   homeCopyName: 'Blokemons.apk'
 });
 
