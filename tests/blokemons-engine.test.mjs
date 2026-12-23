@@ -453,3 +453,56 @@ test('v1.8.0 resolves Turbomutt bespoke sprite, tracks dexEvolved, maps 4 Distri
 
 
 
+
+const HOSTILE = '"><img src=x onerror=alert(1)>';
+
+function importHostileSave(mutate) {
+  const save = {
+    version: 1,
+    blokemons: {
+      meta: {
+        flux: 100,
+        quests: [{ id: 'quest_7', kind: 'catch', label: 'Catch 3 Blokemons', target: 3, rewardOrbs: { ultra: 2 }, rewardBerries: { sweet: 1 } }]
+      },
+      roster: [{ uid: 'blk_4', speciesId: 'voltbox' }],
+      eggs: [{ id: 'egg_9', tier: 'gold' }]
+    }
+  };
+  mutate(save.blokemons);
+  return parseBlokemonsSaveImport(JSON.stringify(save));
+}
+
+test('save import keeps legitimate ids, labels and rewards', () => {
+  const res = importHostileSave(() => {});
+  assert.equal(res.roster[0].uid, 'blk_4');
+  assert.equal(res.eggs[0].id, 'egg_9');
+  assert.equal(res.meta.quests[0].id, 'quest_7');
+  assert.equal(res.meta.quests[0].label, 'Catch 3 Blokemons');
+  assert.deepEqual(res.meta.quests[0].rewardOrbs, { ultra: 2 });
+  assert.deepEqual(res.meta.quests[0].rewardBerries, { sweet: 1 });
+});
+
+test('save import replaces a creature uid that could break out of HTML', () => {
+  const res = importHostileSave((s) => { s.roster[0].uid = HOSTILE; });
+  assert.equal(res.roster[0].uid, 'blk_restored_0');
+});
+
+test('save import drops eggs and quests whose ids could break out of HTML', () => {
+  const res = importHostileSave((s) => { s.eggs[0].id = HOSTILE; s.meta.quests[0].id = HOSTILE; });
+  assert.equal(res.eggs.length, 0);
+  assert.equal(res.meta.quests.length, 0);
+});
+
+test('save import strips markup characters from quest labels', () => {
+  const res = importHostileSave((s) => { s.meta.quests[0].label = HOSTILE; });
+  assert.doesNotMatch(res.meta.quests[0].label, /[<>"'&]/);
+});
+
+test('save import keeps only known, numeric quest rewards', () => {
+  const res = importHostileSave((s) => {
+    s.meta.quests[0].rewardOrbs = { ultra: HOSTILE, [HOSTILE]: 1, apex: 2 };
+    s.meta.quests[0].rewardBerries = { [HOSTILE]: 3, gold: '4' };
+  });
+  assert.deepEqual(res.meta.quests[0].rewardOrbs, { apex: 2 });
+  assert.deepEqual(res.meta.quests[0].rewardBerries, { gold: 4 });
+});
