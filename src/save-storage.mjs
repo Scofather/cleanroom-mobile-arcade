@@ -360,6 +360,21 @@ const BLK_SPECIES_FALLBACK = {
   ironcrane: { baseCp: 690, baseHp: 148, baseAtk: 28 }
 };
 
+// Imported ids, labels and reward names end up inside innerHTML, so restrict them here.
+const BLK_SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function blkIsSafeId(value) {
+  return typeof value === 'string' && BLK_SAFE_ID.test(value);
+}
+
+function blkSanitizeRewards(map, keys) {
+  return Object.fromEntries(
+    keys
+      .map((key) => [key, Math.round(Number(map?.[key]) || 0)])
+      .filter(([, amount]) => amount > 0)
+  );
+}
+
 function blkSanitizeCreature(item, idx) {
   if (!item || typeof item !== 'object') return null;
   const speciesId = BLK_SPECIES_FALLBACK[item.speciesId] ? item.speciesId : null;
@@ -372,7 +387,7 @@ function blkSanitizeCreature(item, idx) {
   const evoMult = evolved ? 1.48 : 1.0;
   const scale = 1 + (level - 1) * 0.11 + iv * 0.018;
   return {
-    uid: typeof item.uid === 'string' && item.uid ? item.uid : `blk_restored_${idx}`,
+    uid: blkIsSafeId(item.uid) ? item.uid : `blk_restored_${idx}`,
     speciesId,
     level,
     iv,
@@ -438,7 +453,7 @@ export function hydrateBlokemonsSave(jsonString) {
       : [];
     const eggs = Array.isArray(raw.eggs)
       ? raw.eggs
-          .filter((e) => e && typeof e === 'object' && typeof e.id === 'string')
+          .filter((e) => e && typeof e === 'object' && blkIsSafeId(e.id))
           .slice(0, 6)
           .map((e) => ({
             id: e.id,
@@ -450,17 +465,17 @@ export function hydrateBlokemonsSave(jsonString) {
     const validKinds = new Set(['catch', 'beacon', 'walk', 'curve', 'power', 'raid']);
     const quests = Array.isArray(m.quests)
       ? m.quests
-          .filter((q) => q && typeof q === 'object' && typeof q.id === 'string' && validKinds.has(q.kind))
+          .filter((q) => q && typeof q === 'object' && blkIsSafeId(q.id) && validKinds.has(q.kind))
           .slice(0, 3)
           .map((q) => ({
             id: q.id,
             kind: q.kind,
-            label: typeof q.label === 'string' ? q.label : 'Field Contract',
+            label: typeof q.label === 'string' ? q.label.replace(/[<>"'&]/g, '').slice(0, 80) : 'Field Contract',
             target: Math.max(1, Math.round(Number(q.target) || 1)),
             progress: Math.max(0, Number(q.progress) || 0),
             rewardFlux: Math.max(0, Math.round(Number(q.rewardFlux) || 100)),
-            rewardOrbs: q.rewardOrbs && typeof q.rewardOrbs === 'object' ? q.rewardOrbs : {},
-            rewardBerries: q.rewardBerries && typeof q.rewardBerries === 'object' ? q.rewardBerries : {},
+            rewardOrbs: blkSanitizeRewards(q.rewardOrbs, ['basic', 'ultra', 'apex']),
+            rewardBerries: blkSanitizeRewards(q.rewardBerries, ['sweet', 'gold']),
             rewardXp: Math.max(0, Math.round(Number(q.rewardXp) || 100))
           }))
       : [];
