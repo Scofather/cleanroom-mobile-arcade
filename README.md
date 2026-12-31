@@ -15,19 +15,19 @@ Clean-room original mobile arcade games featuring deterministic simulation engin
 
 ## Direct Android APK Downloads
 
-Download the latest signed Android APKs (API 36, `versionCode 110`) from the [GitHub Release v1.9.0](https://github.com/Scofather/cleanroom-mobile-arcade/releases/tag/v1.9.0) page or directly below:
+Download the latest signed Android APKs (API 36, `versionCode 110`) from the [`apks/` folder](https://github.com/Scofather/cleanroom-mobile-arcade/tree/main/apks) or directly below:
 
 - **Blokemons (`Blokemons-v1.9.0-release.apk`)** — `1,321,657` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.9.0/apks/Blokemons-v1.9.0-release.apk`
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/main/apks/Blokemons-v1.9.0-release.apk`
   - SHA-256: `f9b00ebbceebdd0b8c1dcf0af0dd4bc334d58c2ecfed98334545d6b09ed7a177`
 - **Outbreak Protocol (`OutbreakProtocol-v1.9.0-release.apk`)** — `440,310` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.9.0/apks/OutbreakProtocol-v1.9.0-release.apk`
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/main/apks/OutbreakProtocol-v1.9.0-release.apk`
   - SHA-256: `3beecc10b7b5e9d2be39410e9ae6fa0324b892ff2cfd9d1c302fd5ff00629af3`
 - **Apex Shift (`ApexShift-v1.9.0-release.apk`)** — `1,124,134` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.9.0/apks/ApexShift-v1.9.0-release.apk`
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/main/apks/ApexShift-v1.9.0-release.apk`
   - SHA-256: `aa9c1e9765ee655c46ce8559088e4c86a1bea69da1f71575cd444119bd17886b`
 - **Abyssal Rift (`AbyssalRift-v1.9.0-release.apk`)** — `1,587,243` bytes
-  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/v1.9.0/apks/AbyssalRift-v1.9.0-release.apk`
+  - Direct link: `https://github.com/Scofather/cleanroom-mobile-arcade/raw/main/apks/AbyssalRift-v1.9.0-release.apk`
   - SHA-256: `4461eae415e47f5935266b717b2fd9f88be88ece1f7b9564c2a1b7a80c4d0753`
 
 > Note: `CardVaultScanner-v1.1.0-release.apk` and `SectorCommand-v1.1.0-release.apk` are also present in `apks/` from earlier standalone releases (`cardvault-v1.1.0` and `sector-command-v1.1.0`).
